@@ -8,4 +8,4 @@ router = APIRouter(prefix="/v1/index", tags=["index"], dependencies=[Depends(req
 
 @router.post("/workspace")
 def index_workspace(request: IndexWorkspaceRequest) -> dict:
-    return {"job_id": "idx_mvp", "status": "queued", "project_id": request.project_id}
+    return {"job_id": "idx_mvp", "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id}

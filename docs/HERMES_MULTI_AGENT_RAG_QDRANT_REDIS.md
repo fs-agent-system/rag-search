@@ -10,6 +10,7 @@ Xây dựng một hệ thống RAG độc lập cho Hermes Agent để nhiều a
 
 Hệ thống cần hỗ trợ các role:
 
+- `project-coordinator`
 - `technical-lead`
 - `developer-backend`
 - `developer-frontend`

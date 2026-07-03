@@ -1,4 +1,23 @@
+from abc import ABC, abstractmethod
+import hashlib
+
+
+class EmbeddingProvider(ABC):
+    @abstractmethod
+    def embed_text(self, text: str) -> list[float]:
+        raise NotImplementedError
+
+
+class MockEmbeddingProvider(EmbeddingProvider):
+    dimensions = 384
+
+    def embed_text(self, text: str) -> list[float]:
+        digest = hashlib.sha256(text.encode("utf-8")).digest()
+        return [digest[idx % len(digest)] / 255.0 for idx in range(self.dimensions)]
+
+
+embedding_provider: EmbeddingProvider = MockEmbeddingProvider()
+
+
 def embed_text(text: str) -> list[float]:
-    # Deterministic placeholder vector for the MVP compose stack.
-    seed = sum(ord(ch) for ch in text) or 1
-    return [((seed + idx * 31) % 1000) / 1000.0 for idx in range(384)]
+    return embedding_provider.embed_text(text)

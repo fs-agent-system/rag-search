@@ -23,7 +23,7 @@ roles:
     max_context_tokens: 7000
   devops:
     allowed_source_types: [docs, devops_config, deployment, ci_cd, log, env_example, architecture]
-    allowed_path_prefixes: [docker/, nginx/, infra/, deploy/, .github/workflows/, docs/deploy/]
+    allowed_path_prefixes: [docker/, nginx/, infra/, deploy/, .github/workflows/, docs/deploy/, Dockerfile, docker-compose]
     denied_security_levels: [secret]
     max_top_k: 15
     max_context_tokens: 9000

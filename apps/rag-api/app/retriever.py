@@ -2,11 +2,10 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from qdrant_client import QdrantClient
-from qdrant_client.http import models as qm
 
 from .config import settings
 from .embeddings import embed_text
-from .role_policy import allowed_source_types_for_policy
+from .role_policy import build_qdrant_filter
 
 
 class RetrieverProvider(ABC):
@@ -28,18 +27,13 @@ class QdrantRetriever(RetrieverProvider):
     def search_chunks(self, request: Any, policy: dict, query_text: str | None = None) -> list[dict]:
         vector = embed_text(query_text or getattr(request, "query", None) or getattr(request, "task", ""))
         source_types = getattr(request, "source_types", None) or getattr(request, "required_source_types", None) or []
-        allowed_source_types = allowed_source_types_for_policy(policy, source_types)
-        must = [
-            qm.FieldCondition(key="project_id", match=qm.MatchValue(value=request.project_id)),
-            qm.FieldCondition(key="workspace_id", match=qm.MatchValue(value=request.workspace_id)),
-            qm.FieldCondition(key="source_type", match=qm.MatchAny(any=allowed_source_types)),
-        ]
-        denied_levels = policy.get("denied_security_levels", [])
-        must_not = [qm.FieldCondition(key="security_level", match=qm.MatchAny(any=denied_levels))] if denied_levels else []
-        for prefix in getattr(request, "path_prefixes", []) or []:
-            must.append(qm.FieldCondition(key="path", match=qm.MatchText(text=prefix)))
-
-        query_filter = qm.Filter(must=must, must_not=must_not or None)
+        query_filter = build_qdrant_filter(
+            role=request.role,
+            project_id=request.project_id,
+            workspace_id=request.workspace_id,
+            source_types=source_types,
+            path_prefixes=getattr(request, "path_prefixes", []),
+        )
         try:
             points = self.client.search(
                 collection_name=settings.qdrant_collection,

@@ -1,0 +1,15 @@
+preserve_terms: [Hermes Agent, Claw3D, Qdrant, Redis, Docker Compose, MCP, RAG, 9Router, Headroom, Godot, NestJS, FastAPI, GitHub Issues, CI/CD, API Gateway]
+translations:
+  "tài liệu triển khai": "deployment documentation"
+  "kế hoạch phát triển": "development plan"
+  "vai trò": "role"
+  "nhiệm vụ": "task"
+  "kiến trúc hệ thống": "system architecture"
+  "truy xuất tri thức": "knowledge retrieval"
+  "ngữ cảnh": "context"
+  "phân quyền": "access control"
+  "kiểm thử": "testing"
+  "triển khai": "deployment"
+  "vận hành": "operation"
+  "khách hàng": "client"
+  "yêu cầu khách hàng": "client requirements"

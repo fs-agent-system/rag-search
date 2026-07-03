@@ -1,0 +1,41 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+  rag-api:
+    build: ./apps/rag-api
+    env_file: .env.example
+    ports:
+      - "9715:9715"
+    volumes:
+      - ./config:/config:ro
+      - ./:/workspace:ro
+    depends_on:
+      - qdrant
+      - redis
+
+  rag-worker:
+    build: ./apps/rag-worker
+    env_file: .env.example
+    volumes:
+      - ./config:/config:ro
+      - ./:/workspace:ro
+    depends_on:
+      - qdrant
+      - redis
+
+volumes:
+  qdrant_data:
+  redis_data:

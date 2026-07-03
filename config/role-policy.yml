@@ -1,0 +1,40 @@
+roles:
+  technical-lead:
+    allowed_source_types: [docs, source, architecture, issue, roadmap, db_schema, devops_config, design, client_brief]
+    denied_security_levels: [secret]
+    max_top_k: 20
+    max_context_tokens: 12000
+  developer-backend:
+    allowed_source_types: [docs, source, backend_source, api_contract, db_schema, migration, issue]
+    allowed_path_prefixes: [backend/, server/, services/, packages/, docs/api/, docs/backend/, migrations/]
+    denied_security_levels: [secret]
+    max_top_k: 12
+    max_context_tokens: 8000
+  developer-frontend:
+    allowed_source_types: [docs, source, frontend_source, ui_spec, api_contract, design, issue]
+    allowed_path_prefixes: [frontend/, web/, app/, src/components/, docs/ui/, docs/frontend/]
+    denied_security_levels: [secret]
+    max_top_k: 12
+    max_context_tokens: 8000
+  qa-tester:
+    allowed_source_types: [docs, requirements, acceptance_criteria, test_case, bug_report, api_contract, issue]
+    denied_security_levels: [secret, credential]
+    max_top_k: 10
+    max_context_tokens: 7000
+  devops:
+    allowed_source_types: [docs, devops_config, deployment, ci_cd, log, env_example, architecture]
+    allowed_path_prefixes: [docker/, nginx/, infra/, deploy/, .github/workflows/, docs/deploy/]
+    denied_security_levels: [secret]
+    max_top_k: 15
+    max_context_tokens: 9000
+  designer:
+    allowed_source_types: [design, ui_spec, user_flow, brand_guideline, frontend_source, docs]
+    denied_security_levels: [secret, credential]
+    max_top_k: 10
+    max_context_tokens: 7000
+  account-manager:
+    allowed_source_types: [client_brief, requirements, roadmap, release_note, delivery_status, meeting_note, docs]
+    denied_source_types: [source, db_schema, devops_config, log]
+    denied_security_levels: [secret, credential, internal_only]
+    max_top_k: 8
+    max_context_tokens: 5000

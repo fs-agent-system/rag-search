@@ -1,0 +1,15 @@
+default:
+  max_chars: 4000
+  overlap_chars: 400
+source_code:
+  max_chars: 3000
+  overlap_chars: 300
+markdown:
+  split_on_headings: true
+  max_chars: 5000
+  overlap_chars: 500
+exclude_patterns:
+  - "**/.git/**"
+  - "**/node_modules/**"
+  - "**/.env"
+include_extensions: [.md, .txt, .ts, .tsx, .js, .py, .cs, .gd, .go, .sql, .yml, .yaml, .json]

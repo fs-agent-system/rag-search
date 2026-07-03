@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+QUERY=${1:-"Tìm kiến trúc RAG"}
+curl -X POST "${RAG_API_URL:-http://localhost:9715}/v1/rag/search" \
+  -H 'content-type: application/json' \
+  -H "x-api-key: ${RAG_API_KEY:-change-me}" \
+  -d "{\"project_id\":\"${PROJECT_ID:-claw3d-hermes}\",\"workspace_id\":\"${WORKSPACE_ID:-main-workspace}\",\"role\":\"technical-lead\",\"query\":\"$QUERY\"}"

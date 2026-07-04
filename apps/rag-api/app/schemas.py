@@ -50,6 +50,7 @@ class SourceRef(BaseModel):
     score: float
     source_type: str | None = None
     security_level: str | None = None
+    score_explanation: dict[str, Any] = Field(default_factory=dict)
 
 
 class SearchResult(SourceRef):
@@ -83,6 +84,7 @@ class FeedbackRequest(BaseModel):
     query_id: str | None = None
     context_pack_id: str | None = None
     rating: int = Field(ge=1, le=5)
+    selected_chunk_ids: list[str] = Field(default_factory=list)
     comment: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")

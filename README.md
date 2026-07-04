@@ -75,3 +75,20 @@ for path in ['config/role-policy.yml', 'config/source-policy.yml', 'config/gloss
     print(path, 'ok')
 PY
 ```
+
+## Tests
+
+Unit tests are designed to run in CI without external services:
+
+```bash
+PYTHONPATH=apps/rag-api:apps/rag-worker pytest -m "not integration"
+```
+
+Integration tests require Qdrant and Redis from Docker Compose. Start the services, then opt in with `RUN_RAG_INTEGRATION=1`:
+
+```bash
+docker compose up -d qdrant redis
+RUN_RAG_INTEGRATION=1 PYTHONPATH=apps/rag-api:apps/rag-worker pytest -m integration
+```
+
+The integration suite indexes a temporary sample workspace, searches it as `technical-lead`, `account-manager`, `devops`, and `designer`, and fails with explicit role/source/security messages when forbidden content is returned or secret files are indexed.

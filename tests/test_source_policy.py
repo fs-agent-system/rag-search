@@ -57,3 +57,11 @@ def test_denied_files_are_not_returned_by_scanner(tmp_path):
     assert [path.name for path, _metadata in scanned] == [".env.example"]
     assert scanned[0][1]["source_type"] == "env_example"
     assert scanned[0][1]["security_level"] == "internal"
+
+
+def test_denied_source_policy_decision_has_security_context():
+    decision = load_policy().evaluate(".env")
+
+    assert decision.denied, "security violation: .env must be denied by source policy"
+    assert decision.security_level == "secret", "security violation: denied .env should identify secret level"
+    assert decision.rule_index == 0, "source violation: denial should identify matching source-policy rule"

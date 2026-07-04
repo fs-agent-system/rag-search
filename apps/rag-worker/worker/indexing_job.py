@@ -4,8 +4,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import uuid
+import sys
 from typing import Any
+import uuid
 
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qm
@@ -15,6 +16,11 @@ from .chunker import chunk_file
 from .scanner import scan_workspace_with_metadata
 from .secret_scanner import scan_secrets
 from .source_policy import SourcePolicy
+
+_API_APP_PATH = Path(__file__).resolve().parents[3] / "apps" / "rag-api"
+if _API_APP_PATH.exists():
+    sys.path.insert(0, str(_API_APP_PATH))
+from app.translator import translate_vi_to_en
 
 QUEUE_NAME = "rag:index:queue"
 LOCK_PREFIX = "rag:index:lock:"
@@ -50,7 +56,8 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
                     continue
                 chunks = chunk_file(path, text)
                 for chunk in chunks:
-                    translated = translate_vi_to_en(chunk.text) if chunk.needs_translation else chunk.text
+                    translation = translate_vi_to_en(chunk.text, redis_client=redis_client)
+                    translated = translation["normalized_text_en"]
                     payload = {
                         **metadata,
                         "project_id": project_id,
@@ -58,9 +65,14 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
                         "chunk_index": chunk.chunk_index,
                         "chunk_kind": chunk.kind,
                         "heading": chunk.heading,
-                        "language": chunk.language,
-                        "original_text": chunk.text,
+                        "language": translation["language"],
+                        "translation_status": translation["translation_status"],
+                        "preserved_terms": translation["preserved_terms"],
+                        "original_text": translation["original_text"],
+                        "normalized_text_en": translated,
                         "translated_text": translated,
+                        "chunk_text_original": translation["original_text"],
+                        "chunk_text_en": translated,
                         "text": translated,
                         "content_hash": _sha256(chunk.text),
                     }
@@ -120,10 +132,6 @@ def embed_text(text: str) -> list[float]:
     digest = hashlib.sha256(text.encode("utf-8")).digest()
     return [digest[idx % len(digest)] / 255.0 for idx in range(VECTOR_SIZE)]
 
-
-def translate_vi_to_en(text: str) -> str:
-    # MVP placeholder preserves source text; real provider can replace this hook later.
-    return text
 
 
 def _chunk_id(project_id: str, path: str, chunk_index: int, text: str) -> str:

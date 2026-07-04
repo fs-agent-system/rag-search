@@ -141,8 +141,9 @@ def build_qdrant_filter(
     workspace_id: str,
     source_types: Iterable[str] | None = None,
     path_prefixes: Iterable[str] | None = None,
+    policy: dict | None = None,
 ) -> qm.Filter:
-    policy = _policy_for_role(role)
+    policy = policy or _policy_for_role(role)
     allowed_source_types = _allowed_source_types(policy, source_types)
     allowed_path_prefixes = _allowed_path_prefixes(policy, path_prefixes)
 

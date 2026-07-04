@@ -1,11 +1,141 @@
+from __future__ import annotations
+
+import hashlib
+import json
 import os
-import time
+from pathlib import Path
+import uuid
+from typing import Any
+
+from qdrant_client import QdrantClient
+from qdrant_client.http import models as qm
+from redis import Redis
+
+from .chunker import chunk_file
+from .scanner import scan_workspace_with_metadata
+from .secret_scanner import scan_secrets
+from .source_policy import SourcePolicy
+
+QUEUE_NAME = "rag:index:queue"
+LOCK_PREFIX = "rag:index:lock:"
+REPORT_PREFIX = "rag:index:report:"
+COLLECTION = os.getenv("RAG_QDRANT_COLLECTION", os.getenv("QDRANT_COLLECTION", "hermes_rag_chunks"))
+VECTOR_SIZE = 384
+
+
+def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdrant_client: QdrantClient | None = None) -> dict[str, Any]:
+    project_id = str(job["project_id"])
+    workspace = Path(job.get("workspace_path") or job.get("workspace") or os.getenv("RAG_WORKSPACE_PATH", "/workspace"))
+    lock_key = f"{LOCK_PREFIX}{project_id}"
+    redis_client = redis_client or Redis.from_url(os.getenv("RAG_REDIS_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")))
+
+    if not redis_client.set(lock_key, "1", nx=True, ex=int(os.getenv("RAG_INDEX_LOCK_TTL_SECONDS", "1800"))):
+        return {"project_id": project_id, "status": "locked"}
+
+    report: dict[str, Any] = {"project_id": project_id, "workspace": str(workspace), "status": "running", "files_scanned": 0, "files_indexed": 0, "files_skipped_secret": 0, "chunks_indexed": 0, "errors": []}
+    try:
+        policy = _load_source_policy(job)
+        qdrant = qdrant_client or QdrantClient(url=os.getenv("RAG_QDRANT_URL", os.getenv("QDRANT_URL", "http://qdrant:6333")))
+        _ensure_collection(qdrant)
+        _delete_project_chunks(qdrant, project_id)
+
+        points: list[qm.PointStruct] = []
+        for path, metadata in scan_workspace_with_metadata(workspace, policy, include_patterns=job.get("include_patterns"), exclude_patterns=job.get("exclude_patterns")):
+            report["files_scanned"] += 1
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+                findings = scan_secrets(text)
+                if findings:
+                    report["files_skipped_secret"] += 1
+                    continue
+                chunks = chunk_file(path, text)
+                for chunk in chunks:
+                    translated = translate_vi_to_en(chunk.text) if chunk.needs_translation else chunk.text
+                    payload = {
+                        **metadata,
+                        "project_id": project_id,
+                        "chunk_id": _chunk_id(project_id, metadata["path"], chunk.chunk_index, chunk.text),
+                        "chunk_index": chunk.chunk_index,
+                        "chunk_kind": chunk.kind,
+                        "heading": chunk.heading,
+                        "language": chunk.language,
+                        "original_text": chunk.text,
+                        "translated_text": translated,
+                        "text": translated,
+                        "content_hash": _sha256(chunk.text),
+                    }
+                    points.append(qm.PointStruct(id=_point_id(payload["chunk_id"]), vector=embed_text(translated), payload=payload))
+                report["files_indexed"] += 1
+                report["chunks_indexed"] += len(chunks)
+            except Exception as exc:  # keep one bad file from aborting the job
+                report["errors"].append({"path": str(path), "error": str(exc)})
+        if points:
+            qdrant.upsert(collection_name=COLLECTION, points=points)
+        report["status"] = "ok" if not report["errors"] else "partial"
+        return report
+    except Exception as exc:
+        report["status"] = "failed"
+        report["errors"].append({"error": str(exc)})
+        raise
+    finally:
+        redis_client.set(f"{REPORT_PREFIX}{project_id}", json.dumps(report), ex=86400)
+        redis_client.delete(lock_key)
 
 
 def main() -> None:
+    redis_client = Redis.from_url(os.getenv("RAG_REDIS_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")))
     print("rag-worker ready", flush=True)
     while True:
-        time.sleep(int(os.getenv("WORKER_POLL_SECONDS", "10")))
+        item = redis_client.brpop(QUEUE_NAME, timeout=int(os.getenv("WORKER_POLL_SECONDS", "10")))
+        if not item:
+            continue
+        _, raw = item
+        try:
+            process_job(json.loads(raw), redis_client=redis_client)
+        except Exception as exc:
+            print(f"indexing job failed: {exc}", flush=True)
+
+
+def _load_source_policy(job: dict[str, Any]) -> SourcePolicy:
+    policy_path = job.get("source_policy_path") or os.getenv("RAG_SOURCE_POLICY_PATH") or _repo_config("source-policy.yml")
+    role_path = job.get("role_policy_path") or os.getenv("RAG_ROLE_POLICY_PATH") or _repo_config("role-policy.yml")
+    return SourcePolicy.from_file(policy_path, role_path)
+
+
+def _repo_config(name: str) -> str:
+    return str(Path(__file__).resolve().parents[3] / "config" / name)
+
+
+def _ensure_collection(client: QdrantClient) -> None:
+    collections = {c.name for c in client.get_collections().collections}
+    if COLLECTION not in collections:
+        client.create_collection(collection_name=COLLECTION, vectors_config=qm.VectorParams(size=VECTOR_SIZE, distance=qm.Distance.COSINE))
+
+
+def _delete_project_chunks(client: QdrantClient, project_id: str) -> None:
+    client.delete(collection_name=COLLECTION, points_selector=qm.FilterSelector(filter=qm.Filter(must=[qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id))])), wait=True)
+
+
+def embed_text(text: str) -> list[float]:
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    return [digest[idx % len(digest)] / 255.0 for idx in range(VECTOR_SIZE)]
+
+
+def translate_vi_to_en(text: str) -> str:
+    # MVP placeholder preserves source text; real provider can replace this hook later.
+    return text
+
+
+def _chunk_id(project_id: str, path: str, chunk_index: int, text: str) -> str:
+    return _sha256(f"{project_id}:{path}:{chunk_index}:{_sha256(text)}")
+
+
+def _point_id(chunk_id: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, chunk_id))
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 if __name__ == "__main__":

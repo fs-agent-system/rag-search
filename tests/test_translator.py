@@ -49,3 +49,11 @@ def test_language_detection_and_whitespace_normalization():
     assert normalize_whitespace("a\n\t b") == "a b"
     assert detect_language("Tìm tài liệu") == "vi"
     assert detect_language("Find documentation") == "en"
+
+
+def test_translate_vi_architecture_query_supports_cross_language_search_terms():
+    result = translate_vi_to_en("kiến trúc RAG triển khai API", redis_client=FakeRedis())
+
+    assert result["language"] == "vi", "source violation: Vietnamese query must be identified before retrieval"
+    assert "architecture" in result["normalized_text_en"], "source violation: VI query must expose EN architecture term"
+    assert "deployment" in result["normalized_text_en"], "source violation: VI query must expose EN deployment term"

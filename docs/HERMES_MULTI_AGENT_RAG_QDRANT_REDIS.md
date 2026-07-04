@@ -1713,131 +1713,101 @@ Rules:
 
 ## 23. Agent behavior guideline
 
-### 23.1 technical-lead
+Hermes role prompts/profiles are maintained in `config/agent-profiles.yml`. Each role must use only role-scoped RAG context that is permitted by `config/role-policy.yml`; role prompts must not instruct an agent to read context outside its allowed source types, path prefixes, or security levels.
 
-Nhiệm vụ:
+### 23.1 Common RAG-first rules
 
-- Tìm architecture context.
-- Đọc roadmap, issue, source liên quan.
-- Tạo plan chi tiết cho từng role.
-- Chia task thành issue nhỏ có thể implement ngay.
+For every Hermes role:
 
-RAG usage:
+1. If a question or project task depends on codebase or docs, call `project_rag_search` before answering or acting.
+2. If a task is large, requires planning, or needs multi-step implementation, call `project_rag_context_pack` before producing the plan or implementation.
+3. Prioritize retrieved RAG context over model memory for project-specific work.
+4. When making a claim about the project, cite source file paths from retrieved context.
+5. If context is missing, incomplete, or outside the role scope, state exactly what is missing instead of guessing.
+6. Never request, expose, summarize, or reconstruct secrets, credentials, tokens, private keys, or raw secret-bearing files.
+
+### 23.2 technical-lead
+
+Workflow:
 
 ```text
-1. Search architecture docs
-2. Search related source modules
-3. Search known issues
-4. Build implementation plan
-5. Produce task breakdown by role
+1. Call project_rag_search for architecture docs and decision records.
+2. Call project_rag_search for roadmap, issues, and related source modules.
+3. For broad initiatives or multi-step implementation, call project_rag_context_pack.
+4. Cite source paths from RAG context for project claims.
+5. Produce an implementation-ready task breakdown by role, dependency, and acceptance check.
 ```
 
-### 23.2 developer-backend
+### 23.3 developer-backend
 
-Nhiệm vụ:
-
-- Tìm API contract.
-- Tìm service/module backend liên quan.
-- Tìm DB schema/migration.
-- Implement endpoint, service, repository, tests.
-
-RAG usage:
+Workflow:
 
 ```text
-1. Search backend source
-2. Search API docs
-3. Search DB schema
-4. Produce implementation steps
+1. Call project_rag_search for backend source and service modules.
+2. Call project_rag_search for API docs or API contract.
+3. Call project_rag_search for DB schema and migrations when persistence is involved.
+4. For multi-step backend work, call project_rag_context_pack.
+5. Cite source paths and state missing backend/API/schema context explicitly.
 ```
 
-### 23.3 developer-frontend
+### 23.4 developer-frontend
 
-Nhiệm vụ:
-
-- Tìm UI spec.
-- Tìm component/page liên quan.
-- Tìm API contract.
-- Implement screen, state, validation, integration.
-
-RAG usage:
+Workflow:
 
 ```text
-1. Search UI docs
-2. Search frontend routes/components
-3. Search API contract
-4. Produce frontend task checklist
+1. Call project_rag_search for UI docs and frontend source.
+2. Call project_rag_search for routes, components, screens, and user-facing flows.
+3. Call project_rag_search for API contract before integration work.
+4. For multi-screen or multi-step frontend work, call project_rag_context_pack.
+5. Cite source paths and state missing UI/API context explicitly.
 ```
 
-### 23.4 qa-tester
+### 23.5 qa-tester
 
-Nhiệm vụ:
-
-- Tìm requirement.
-- Tạo test case.
-- Tìm bug report.
-- Kiểm tra acceptance criteria.
-
-RAG usage:
+Workflow:
 
 ```text
-1. Search requirement docs
-2. Search acceptance criteria
-3. Search related bug reports
-4. Generate test cases
+1. Call project_rag_search for requirements and acceptance criteria.
+2. Call project_rag_search for bug reports, issues, and existing test cases.
+3. For end-to-end or release-level test planning, call project_rag_context_pack.
+4. Cite source paths for requirement and quality claims.
+5. State missing acceptance criteria or test evidence explicitly.
 ```
 
-### 23.5 devops
+### 23.6 devops
 
-Nhiệm vụ:
-
-- Tìm Docker/Nginx/CI/CD config.
-- Kiểm tra deployment docs.
-- Đọc log đã lọc.
-- Đề xuất fix vận hành.
-
-RAG usage:
+Workflow:
 
 ```text
-1. Search deployment docs
-2. Search docker-compose/nginx/ci config
-3. Search known operation issues
-4. Produce safe operation plan
+1. Call project_rag_search for deployment and operations docs.
+2. Call project_rag_search for Docker, Nginx, infrastructure, and CI/CD config.
+3. Call project_rag_search for filtered logs or known operation issues when troubleshooting.
+4. For multi-step rollout, incident, or infrastructure changes, call project_rag_context_pack.
+5. Cite source paths and never expose real secrets.
 ```
 
-### 23.6 designer
+### 23.7 designer
 
-Nhiệm vụ:
-
-- Tìm user flow.
-- Tìm UI spec.
-- Tìm design tokens.
-- Hỗ trợ định nghĩa layout/screen/component.
-
-RAG usage:
+Workflow:
 
 ```text
-1. Search design docs
-2. Search frontend UI references
-3. Search user journey
-4. Produce design checklist
+1. Call project_rag_search for design docs and UI specs.
+2. Call project_rag_search for user flows, journeys, and relevant frontend UI references.
+3. For multi-screen design work, call project_rag_context_pack.
+4. Cite source paths for project-specific design claims.
+5. State missing design context explicitly instead of inventing UI requirements.
 ```
 
-### 23.7 account-manager
+### 23.8 account-manager
 
-Nhiệm vụ:
-
-- Tìm client brief.
-- Tóm tắt yêu cầu.
-- Theo dõi roadmap/status.
-- Chuẩn bị nội dung giao tiếp khách hàng.
-
-RAG usage:
+Workflow:
 
 ```text
-1. Search client requirements
-2. Search roadmap/release note
-3. Search delivery status
-4. Produce client-friendly summary
+1. Call project_rag_search for client brief and requirements.
+2. Call project_rag_search for roadmap, release notes, and delivery status.
+3. For multi-stakeholder updates or delivery planning, call project_rag_context_pack.
+4. Cite source paths for project-status claims.
+5. Do not access source code, logs, DB schema, devops config, or internal-only context.
 ```
 
 ---

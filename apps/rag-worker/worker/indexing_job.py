@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
+from datetime import datetime, timezone
 from typing import Any
 import uuid
 
@@ -31,6 +33,7 @@ VECTOR_SIZE = 384
 
 def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdrant_client: QdrantClient | None = None) -> dict[str, Any]:
     project_id = str(job["project_id"])
+    workspace_id = str(job.get("workspace_id") or os.getenv("RAG_WORKSPACE_ID", "main-workspace"))
     workspace = Path(job.get("workspace_path") or job.get("workspace") or os.getenv("RAG_WORKSPACE_PATH", "/workspace"))
     lock_key = f"{LOCK_PREFIX}{project_id}"
     redis_client = redis_client or Redis.from_url(os.getenv("RAG_REDIS_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")))
@@ -44,6 +47,8 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         qdrant = qdrant_client or QdrantClient(url=os.getenv("RAG_QDRANT_URL", os.getenv("QDRANT_URL", "http://qdrant:6333")))
         _ensure_collection(qdrant)
         _delete_project_chunks(qdrant, project_id)
+        git_branch = _git_value(workspace, "rev-parse", "--abbrev-ref", "HEAD")
+        git_commit = _git_value(workspace, "rev-parse", "HEAD")
 
         points: list[qm.PointStruct] = []
         for path, metadata in scan_workspace_with_metadata(workspace, policy, include_patterns=job.get("include_patterns"), exclude_patterns=job.get("exclude_patterns")):
@@ -58,10 +63,13 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
                 for chunk in chunks:
                     translation = translate_vi_to_en(chunk.text, redis_client=redis_client)
                     translated = translation["normalized_text_en"]
+                    now = datetime.now(timezone.utc).isoformat()
                     payload = {
                         **metadata,
                         "project_id": project_id,
-                        "chunk_id": _chunk_id(project_id, metadata["path"], chunk.chunk_index, chunk.text),
+                        "workspace_id": workspace_id,
+                        "chunk_id": _chunk_id(project_id, workspace_id, metadata["path"], chunk.chunk_index, chunk.text),
+                        "file_name": Path(metadata["path"]).name,
                         "chunk_index": chunk.chunk_index,
                         "chunk_kind": chunk.kind,
                         "heading": chunk.heading,
@@ -75,7 +83,12 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
                         "chunk_text_en": translated,
                         "text": translated,
                         "content_hash": _sha256(chunk.text),
+                        "git_branch": git_branch,
+                        "git_commit": git_commit,
+                        "created_at": now,
+                        "updated_at": now,
                     }
+                    _validate_payload(payload)
                     points.append(qm.PointStruct(id=_point_id(payload["chunk_id"]), vector=embed_text(translated), payload=payload))
                 report["files_indexed"] += 1
                 report["chunks_indexed"] += len(chunks)
@@ -134,8 +147,29 @@ def embed_text(text: str) -> list[float]:
 
 
 
-def _chunk_id(project_id: str, path: str, chunk_index: int, text: str) -> str:
-    return _sha256(f"{project_id}:{path}:{chunk_index}:{_sha256(text)}")
+def _chunk_id(project_id: str, workspace_id: str, path: str, chunk_index: int, text: str) -> str:
+    return _sha256(f"{project_id}:{workspace_id}:{path}:{chunk_index}:{_sha256(text)}")
+
+
+_REQUIRED_PAYLOAD_KEYS = {
+    "chunk_id", "project_id", "workspace_id", "source_type", "security_level",
+    "role_scopes", "path", "file_name", "file_ext", "language", "chunk_index",
+    "chunk_text_original", "chunk_text_en", "content_hash", "git_branch",
+    "git_commit", "created_at", "updated_at", "tags",
+}
+
+
+def _validate_payload(payload: dict[str, Any]) -> None:
+    missing = sorted(key for key in _REQUIRED_PAYLOAD_KEYS if key not in payload)
+    if missing:
+        raise ValueError(f"Qdrant payload missing required keys: {', '.join(missing)}")
+
+
+def _git_value(workspace: Path, *args: str) -> str:
+    try:
+        return subprocess.check_output(["git", *args], cwd=workspace, text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return "unknown"
 
 
 def _point_id(chunk_id: str) -> str:

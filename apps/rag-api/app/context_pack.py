@@ -20,6 +20,7 @@ def build_context_pack(request, results: list[dict], task_en: str) -> dict:
             "chunk_index": int(result.get("chunk_index", 0)),
             "score": float(result.get("score", 0)),
             "source_type": result.get("source_type"),
+            "security_level": result.get("security_level"),
         })
 
     return {

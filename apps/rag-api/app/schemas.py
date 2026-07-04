@@ -49,6 +49,7 @@ class SourceRef(BaseModel):
     chunk_index: int = 0
     score: float
     source_type: str | None = None
+    security_level: str | None = None
 
 
 class SearchResult(SourceRef):

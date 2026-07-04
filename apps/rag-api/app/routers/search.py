@@ -38,7 +38,7 @@ def search(request: SearchRequest) -> dict:
     cached = _cache_lookup(key)
     if cached is not None:
         return cached
-    results = rerank(search_chunks(request, policy, query_text=query_en))
+    results = rerank(search_chunks(request, policy, query_text=query_en), query_text=query_en, request=request)
     payload = {"query_id": f"qry_{uuid4().hex}", "project_id": request.project_id, "role": request.role, "query_original": request.query, "query_en": query_en, "results": results}
     _cache_store(key, payload, SEARCH_CACHE_TTL_SECONDS)
     return payload
@@ -56,7 +56,7 @@ def context_pack(request: ContextPackRequest) -> dict:
     cached = _cache_lookup(key)
     if cached is not None:
         return cached
-    results = rerank(search_chunks(request, policy, query_text=task_en))
+    results = rerank(search_chunks(request, policy, query_text=task_en), query_text=task_en, request=request)
     payload = build_context_pack(request, results, task_en)
     _cache_store(key, payload, CONTEXT_PACK_CACHE_TTL_SECONDS)
     return payload
@@ -64,7 +64,7 @@ def context_pack(request: ContextPackRequest) -> dict:
 
 @router.post("/feedback")
 def feedback(request: FeedbackRequest) -> dict:
-    # MVP acknowledgement only. Do not log comments; they may contain customer data.
-    if request.query_id:
-        _cache_store(RagRedis.feedback_key(request.query_id), request.model_dump(), 24 * 60 * 60)
+    feedback_id = request.query_id or request.context_pack_id
+    if feedback_id:
+        _cache_store(RagRedis.feedback_key(feedback_id), request.model_dump(), 24 * 60 * 60)
     return {"status": "accepted", "query_id": request.query_id, "context_pack_id": request.context_pack_id}

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -22,11 +21,9 @@ from .source_policy import SourcePolicy
 _API_APP_PATH = Path(__file__).resolve().parents[3] / "apps" / "rag-api"
 if _API_APP_PATH.exists():
     sys.path.insert(0, str(_API_APP_PATH))
+from app.redis_client import RagRedis
 from app.translator import translate_vi_to_en
 
-QUEUE_NAME = "rag:index:queue"
-LOCK_PREFIX = "rag:index:lock:"
-REPORT_PREFIX = "rag:index:report:"
 COLLECTION = os.getenv("RAG_QDRANT_COLLECTION", os.getenv("QDRANT_COLLECTION", "hermes_rag_chunks"))
 VECTOR_SIZE = 384
 
@@ -35,10 +32,12 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
     project_id = str(job["project_id"])
     workspace_id = str(job.get("workspace_id") or os.getenv("RAG_WORKSPACE_ID", "main-workspace"))
     workspace = Path(job.get("workspace_path") or job.get("workspace") or os.getenv("RAG_WORKSPACE_PATH", "/workspace"))
-    lock_key = f"{LOCK_PREFIX}{project_id}"
+    job_id = str(job.get("job_id") or "manual")
+    lock_owner = f"{job_id}:{os.getpid()}"
     redis_client = redis_client or Redis.from_url(os.getenv("RAG_REDIS_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")))
+    rag_redis = RagRedis(redis_client)
 
-    if not redis_client.set(lock_key, "1", nx=True, ex=int(os.getenv("RAG_INDEX_LOCK_TTL_SECONDS", "1800"))):
+    if not rag_redis.acquire_index_lock(project_id, lock_owner):
         return {"project_id": project_id, "status": "locked"}
 
     report: dict[str, Any] = {"project_id": project_id, "workspace": str(workspace), "status": "running", "files_scanned": 0, "files_indexed": 0, "files_skipped_secret": 0, "chunks_indexed": 0, "errors": []}
@@ -103,20 +102,17 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         report["errors"].append({"error": str(exc)})
         raise
     finally:
-        redis_client.set(f"{REPORT_PREFIX}{project_id}", json.dumps(report), ex=86400)
-        redis_client.delete(lock_key)
+        rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
+        rag_redis.release_index_lock(project_id, lock_owner)
 
 
 def main() -> None:
     redis_client = Redis.from_url(os.getenv("RAG_REDIS_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")))
     print("rag-worker ready", flush=True)
     while True:
-        item = redis_client.brpop(QUEUE_NAME, timeout=int(os.getenv("WORKER_POLL_SECONDS", "10")))
-        if not item:
-            continue
-        _, raw = item
         try:
-            process_job(json.loads(raw), redis_client=redis_client)
+            job = RagRedis(redis_client).dequeue_index_job()
+            process_job(job, redis_client=redis_client)
         except Exception as exc:
             print(f"indexing job failed: {exc}", flush=True)
 

@@ -1,6 +1,9 @@
-from fastapi import APIRouter, Depends
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..auth import require_api_key
+from ..redis_client import RagRedis, get_redis
 from ..schemas import IndexWorkspaceRequest
 
 router = APIRouter(prefix="/v1/index", tags=["index"], dependencies=[Depends(require_api_key)])
@@ -8,4 +11,12 @@ router = APIRouter(prefix="/v1/index", tags=["index"], dependencies=[Depends(req
 
 @router.post("/workspace")
 def index_workspace(request: IndexWorkspaceRequest) -> dict:
-    return {"job_id": "idx_mvp", "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id}
+    redis = get_redis()
+    job_id = f"idx_{uuid4().hex}"
+    lock_key = RagRedis.index_lock_key(request.project_id)
+    if redis.client.exists(lock_key):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Indexing already running for project_id")
+    job = {"job_id": job_id, **request.model_dump()}
+    redis.set_json(RagRedis.index_job_key(job_id), {"status": "queued", "project_id": request.project_id}, 24 * 60 * 60)
+    redis.enqueue_index_job(job)
+    return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id}

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -12,9 +11,8 @@ from redis import Redis
 import yaml
 
 from .config import settings
+from .redis_client import RagRedis, TRANSLATION_CACHE_TTL_SECONDS, stable_hash
 
-TRANSLATION_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
-_CACHE_PREFIX = "rag:translation:"
 _VI_CHAR_PATTERN = re.compile(r"[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]", re.IGNORECASE)
 
 _DEFAULT_TRANSLATIONS = {
@@ -100,8 +98,8 @@ translator_provider: TranslatorProvider = MockTranslatorProvider()
 
 
 def _cache_key(text: str, preserve_terms: bool) -> str:
-    digest = hashlib.sha256(json.dumps({"text": text, "preserve_terms": preserve_terms}, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
-    return f"{_CACHE_PREFIX}{digest}"
+    digest = stable_hash({"text": text, "preserve_terms": preserve_terms})
+    return RagRedis.translation_key(digest)
 
 
 def _redis_client(redis_client: Redis | None = None) -> Redis | None:

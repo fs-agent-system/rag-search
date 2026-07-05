@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.legacy_rag
+
 from app.retriever import _deduplicate_chunks, _merge_results, _path_boost, expand_query
 
 

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.legacy_rag
+
 from types import SimpleNamespace
 
 from app.context_pack import build_context_pack

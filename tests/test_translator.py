@@ -1,3 +1,7 @@
+import pytest
+
+pytestmark = pytest.mark.legacy_rag
+
 from app.translator import TRANSLATION_CACHE_TTL_SECONDS, detect_language, normalize_whitespace, translate_vi_to_en
 
 

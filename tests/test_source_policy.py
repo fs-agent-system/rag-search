@@ -1,3 +1,7 @@
+import pytest
+
+pytestmark = pytest.mark.legacy_rag
+
 from pathlib import Path
 
 from worker.scanner import scan_workspace_with_metadata

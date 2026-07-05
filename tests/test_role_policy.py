@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import pytest
+
+pytestmark = pytest.mark.legacy_rag
+
 from fastapi import HTTPException
 
 from app.role_policy import (

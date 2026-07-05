@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import json
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
@@ -16,7 +17,20 @@ from ..redis_client import INDEX_QUEUE_KEY, SEARCH_CACHE_TTL_SECONDS, RagRedis, 
 from ..role_policy import assert_role_allowed, assert_source_types_allowed, build_qdrant_filter, load_role_policy
 from ..reranker import rerank
 from ..retriever import search_chunks
-from ..schemas import AdminDashboardResponse, IndexWorkspaceRequest, SearchRequest
+from ..schemas import (
+    AdminDashboardResponse,
+    AdminIndexJobDetail,
+    AdminIndexJobSummary,
+    AdminIndexJobsResponse,
+    AdminIntegrationStatus,
+    AdminLogEntry,
+    AdminManualActionRequest,
+    AdminManualActionResponse,
+    AdminQueryInspectRequest,
+    AdminQueryInspectResponse,
+    AdminReadyResponse,
+    IndexWorkspaceRequest,
+)
 from ..translator import detect_language, translate_vi_to_en
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"], dependencies=[Depends(require_api_key)])
@@ -87,7 +101,7 @@ def _audit_admin_action(redis: RagRedis, action: str, *, destructive: bool = Fal
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     try:
-        redis.client.lpush("rag:admin:audit", __import__("json").dumps(entry, ensure_ascii=False, sort_keys=True))
+        redis.client.lpush("rag:admin:audit", json.dumps(entry, ensure_ascii=False, sort_keys=True))
         redis.client.ltrim("rag:admin:audit", 0, 999)
     except Exception:
         pass
@@ -220,24 +234,24 @@ def _qdrant_count(client: QdrantClient) -> int | None:
         return None
 
 
-@router.get("/ready")
-def ready() -> dict:
+@router.get("/ready", response_model=AdminReadyResponse)
+def ready() -> AdminReadyResponse:
     policy = load_role_policy()
-    return {"status": "ready", "roles": sorted(policy.get("roles", {}).keys())}
+    return AdminReadyResponse(status="ready", roles=sorted(policy.get("roles", {}).keys()))
 
 
-@admin_router.get("/index-jobs")
+@admin_router.get("/index-jobs", response_model=AdminIndexJobsResponse)
 def list_index_jobs(
     project_id: str | None = Query(default=None),
     workspace_id: str | None = Query(default=None),
     status: str | None = Query(default=None),
     limit: int = Query(default=INDEX_JOB_LIST_LIMIT, ge=1, le=500),
-) -> dict[str, Any]:
+) -> AdminIndexJobsResponse:
     redis = get_redis()
-    return {"jobs": _index_jobs(redis, project_id=project_id, workspace_id=workspace_id, status=status, limit=limit)}
+    return AdminIndexJobsResponse(jobs=_index_jobs(redis, project_id=project_id, workspace_id=workspace_id, status=status, limit=limit))
 
 
-@admin_router.get("/index-jobs/{job_id}")
+@admin_router.get("/index-jobs/{job_id}", response_model=AdminIndexJobDetail)
 def get_index_job(job_id: str) -> dict[str, Any]:
     redis = get_redis()
     key = RagRedis.index_job_key(job_id)
@@ -261,7 +275,7 @@ def dashboard() -> AdminDashboardResponse:
     )
 
 
-@admin_router.get("/integrations")
+@admin_router.get("/integrations", response_model=AdminIntegrationStatus)
 def integrations() -> dict[str, Any]:
     redis = get_redis()
     qdrant = _qdrant_client()
@@ -283,8 +297,8 @@ def integrations() -> dict[str, Any]:
     }
 
 
-@admin_router.post("/inspect-query")
-def inspect_query(request: SearchRequest) -> dict[str, Any]:
+@admin_router.post("/inspect-query", response_model=AdminQueryInspectResponse)
+def inspect_query(request: AdminQueryInspectRequest) -> dict[str, Any]:
     policy = assert_role_allowed(request.role, request.top_k)
     assert_source_types_allowed(request.role, request.source_types)
     detected_language = detect_language(request.query)
@@ -337,13 +351,13 @@ def inspect_query(request: SearchRequest) -> dict[str, Any]:
     }
 
 
-@admin_router.post("/index-jobs")
+@admin_router.post("/index-jobs", response_model=AdminIndexJobSummary)
 def create_index_job(request: IndexWorkspaceRequest) -> dict[str, Any]:
     return _enqueue_admin_index_job(request, mode=request.mode)
 
 
-@admin_router.post("/index-jobs/{job_id}/retry")
-def retry_index_job(job_id: str) -> dict[str, Any]:
+@admin_router.post("/index-jobs/{job_id}/retry", response_model=AdminIndexJobSummary)
+def retry_index_job(job_id: str, request: AdminManualActionRequest | None = None) -> dict[str, Any]:
     redis = get_redis()
     key = RagRedis.index_job_key(job_id)
     payload = redis.get_json(key)
@@ -355,12 +369,12 @@ def retry_index_job(job_id: str) -> dict[str, Any]:
     retry_payload.update({"job_id": new_job_id, "status": "queued", "retry_of": job_id, "queued_at": now, "created_at": now, "updated_at": now})
     redis.set_json(RagRedis.index_job_key(new_job_id), retry_payload, 24 * 60 * 60)
     redis.enqueue_index_job({**retry_payload, "status": "queued"})
-    _audit_admin_action(redis, "index_job.retry", job_id=job_id, retry_job_id=new_job_id)
+    _audit_admin_action(redis, "index_job.retry", job_id=job_id, retry_job_id=new_job_id, reason=request.reason if request else None)
     return {"job_id": new_job_id, "status": "queued", "retry_of": job_id}
 
 
-@admin_router.post("/index-jobs/{job_id}/cancel")
-def cancel_index_job(job_id: str) -> dict[str, Any]:
+@admin_router.post("/index-jobs/{job_id}/cancel", response_model=AdminIndexJobSummary)
+def cancel_index_job(job_id: str, request: AdminManualActionRequest | None = None) -> dict[str, Any]:
     redis = get_redis()
     key = RagRedis.index_job_key(job_id)
     payload = redis.get_json(key)
@@ -369,27 +383,27 @@ def cancel_index_job(job_id: str) -> dict[str, Any]:
     now = datetime.now(timezone.utc).isoformat()
     payload.update({"status": "cancelled", "cancel_requested": True, "updated_at": now, "finished_at": now})
     redis.set_json(key, payload, 24 * 60 * 60)
-    _audit_admin_action(redis, "index_job.cancel", destructive=True, job_id=job_id, project_id=payload.get("project_id"), workspace_id=payload.get("workspace_id"))
+    _audit_admin_action(redis, "index_job.cancel", destructive=True, job_id=job_id, project_id=payload.get("project_id"), workspace_id=payload.get("workspace_id"), reason=request.reason if request else None)
     return {"job_id": job_id, "status": "cancelled"}
 
 
-@admin_router.post("/projects/{project_id}/reindex")
+@admin_router.post("/projects/{project_id}/reindex", response_model=AdminIndexJobSummary)
 def reindex_project(project_id: str, request: IndexWorkspaceRequest) -> dict[str, Any]:
     request.project_id = project_id
     return _enqueue_admin_index_job(request, mode="force_project")
 
 
-@admin_router.post("/projects/{project_id}/delete-chunks")
-def delete_project_chunks(project_id: str) -> dict[str, Any]:
+@admin_router.post("/projects/{project_id}/delete-chunks", response_model=AdminManualActionResponse)
+def delete_project_chunks(project_id: str, request: AdminManualActionRequest | None = None) -> dict[str, Any]:
     redis = get_redis()
     client = _qdrant_client()
     client.delete(collection_name=settings.qdrant_collection, points_selector=qm.FilterSelector(filter=qm.Filter(must=[qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id))])), wait=True)
-    _audit_admin_action(redis, "project.delete_chunks", destructive=True, project_id=project_id, collection=settings.qdrant_collection)
+    _audit_admin_action(redis, "project.delete_chunks", destructive=True, project_id=project_id, collection=settings.qdrant_collection, reason=request.reason if request else None)
     return {"status": "deleted", "project_id": project_id, "collection": settings.qdrant_collection}
 
 
-@admin_router.post("/collections/recreate")
-def recreate_collection() -> dict:
+@admin_router.post("/collections/recreate", response_model=AdminManualActionResponse)
+def recreate_collection(request: AdminManualActionRequest | None = None) -> dict[str, Any]:
     redis = get_redis()
     client = _qdrant_client()
     try:
@@ -397,18 +411,38 @@ def recreate_collection() -> dict:
     except Exception:
         pass
     client.create_collection(collection_name=settings.qdrant_collection, vectors_config=qm.VectorParams(size=VECTOR_SIZE, distance=qm.Distance.COSINE))
-    _audit_admin_action(redis, "collection.recreate", destructive=True, collection=settings.qdrant_collection)
+    _audit_admin_action(redis, "collection.recreate", destructive=True, collection=settings.qdrant_collection, reason=request.reason if request else None)
     return {"status": "recreated", "collection": settings.qdrant_collection}
 
 
-@admin_router.post("/reset-index")
-def reset_index() -> dict:
-    return recreate_collection()
+@admin_router.post("/reset-index", response_model=AdminManualActionResponse)
+def reset_index(request: AdminManualActionRequest | None = None) -> dict[str, Any]:
+    return recreate_collection(request)
 
 
-@admin_router.post("/reindex-workspace")
-def reindex_workspace(request: IndexWorkspaceRequest) -> dict:
+@admin_router.post("/reindex-workspace", response_model=AdminIndexJobSummary)
+def reindex_workspace(request: IndexWorkspaceRequest) -> dict[str, Any]:
     return _enqueue_admin_index_job(request, mode="force_workspace")
+
+
+@admin_router.get("/logs", response_model=list[AdminLogEntry])
+def logs(limit: int = Query(default=100, ge=1, le=1000)) -> list[dict[str, Any]]:
+    redis = get_redis()
+    entries: list[dict[str, Any]] = []
+    try:
+        for raw in redis.client.lrange("rag:admin:audit", 0, limit - 1):
+            try:
+                payload = json.loads(_decode(raw))
+            except Exception:
+                payload = {"level": "info", "source": "rag-api", "message": str(_decode(raw))}
+            if isinstance(payload, dict):
+                payload.setdefault("level", "warning" if payload.get("destructive") else "info")
+                payload.setdefault("source", "rag-api")
+                payload.setdefault("message", payload.get("action"))
+                entries.append(payload)
+    except Exception:
+        return entries
+    return entries
 
 
 router.include_router(admin_router)

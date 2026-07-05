@@ -1,0 +1,3 @@
+export default function Login({ searchParams }: { searchParams: { error?: string; next?: string } }) {
+  return <main className="login"><form action="/api/auth/login" method="post"><h1>Admin CMS Login</h1><p className="muted">Nhập RAG_ADMIN_TOKEN để mở bảng quản trị. API key chỉ được dùng phía server.</p>{searchParams.error ? <p style={{ color: "var(--danger)" }}>Token không hợp lệ.</p> : null}<input type="hidden" name="next" value={searchParams.next ?? "/dashboard"} /><label>Admin token<input name="token" type="password" autoFocus required /></label><button>Đăng nhập</button></form></main>;
+}

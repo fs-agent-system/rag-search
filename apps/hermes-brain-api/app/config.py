@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     secret_scan_enabled: bool = Field(default=True, alias="HERMES_BRAIN_SECRET_SCAN_ENABLED")
     database_url: str | None = Field(default=None, alias="DATABASE_URL")
     init_db_on_startup: bool = Field(default=True, alias="HERMES_BRAIN_INIT_DB_ON_STARTUP")
+    api_key: str = Field(default="change-me", alias="HERMES_BRAIN_API_KEY")
+    admin_token: str = Field(default="change-me-admin", alias="HERMES_BRAIN_ADMIN_TOKEN")
 
 
 @lru_cache

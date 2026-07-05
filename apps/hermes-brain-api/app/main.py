@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 
+from .auth import require_admin_auth, require_api_key
 from .config import settings
 from .metadata_store import init_schema, record_verification
 from .schemas import *
@@ -29,7 +30,7 @@ def create_app() -> FastAPI:
     def health() -> dict:
         return {"status": "ok", "service": settings.app_name, "version": settings.app_version, "port": settings.port}
 
-    @app.post("/wiki/recall", response_model=RecallResponse)
+    @app.post("/wiki/recall", response_model=RecallResponse, dependencies=[Depends(require_api_key)])
     def recall(request: RecallRequest) -> RecallResponse:
         pages = score_pages(request.query, request.max_pages)
         warnings = ["compiled wiki pages were read first; vector/verification fallback is disabled in this MVP"]
@@ -38,23 +39,23 @@ def create_app() -> FastAPI:
         context = "\n\n".join(f"# {page.title}\nSource: {page.path}\nConfidence: {page.confidence}\n\n{page.body}" for page in pages)
         return RecallResponse(answer_context=context, pages=[summarize(page) for page in pages], warnings=warnings)
 
-    @app.get("/wiki/page/{page_id}", response_model=WikiPage)
+    @app.get("/wiki/page/{page_id}", response_model=WikiPage, dependencies=[Depends(require_api_key)])
     def wiki_page(page_id: str) -> WikiPage:
         page = get_page(page_id)
         if page is None:
             raise HTTPException(status_code=404, detail="wiki page not found")
         return page
 
-    @app.post("/wiki/search", response_model=SearchResponse)
+    @app.post("/wiki/search", response_model=SearchResponse, dependencies=[Depends(require_api_key)])
     def wiki_search(request: SearchRequest) -> SearchResponse:
         return SearchResponse(pages=[summarize(page) for page in score_pages(request.query, request.max_pages)])
 
-    @app.post("/wiki/propose-patch", response_model=ProposePatchResponse)
+    @app.post("/wiki/propose-patch", response_model=ProposePatchResponse, dependencies=[Depends(require_admin_auth)])
     def propose_patch(request: ProposePatchRequest) -> ProposePatchResponse:
         proposal_id = create_patch_proposal(request.page_id, request.actor_role, request.reason, request.patch)
         return ProposePatchResponse(proposal_id=proposal_id, page_id=request.page_id)
 
-    @app.post("/sources/ingest", response_model=SourcesIngestResponse)
+    @app.post("/sources/ingest", response_model=SourcesIngestResponse, dependencies=[Depends(require_admin_auth)])
     def sources_ingest(request: SourcesIngestRequest) -> SourcesIngestResponse:
         try:
             source_id = append_raw_source(request.source_path, request.source_type, request.actor_role, request.compile_mode, request.content)
@@ -62,7 +63,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return SourcesIngestResponse(source_id=source_id)
 
-    @app.post("/wiki/lint", response_model=LintResponse)
+    @app.post("/wiki/lint", response_model=LintResponse, dependencies=[Depends(require_admin_auth)])
     def wiki_lint(request: LintRequest) -> LintResponse:
         report = lint_wiki(request.page_id)
         warnings = []
@@ -71,7 +72,7 @@ def create_app() -> FastAPI:
         report_path = sorted((settings.hermes_brain_path / "lint" / "reports").glob("wiki-lint-*.json"))[-1]
         return LintResponse(status=report["status"], summary=report["summary"], issues=report["issues"], report_path=report_path.relative_to(settings.hermes_brain_path).as_posix(), warnings=warnings)
 
-    @app.post("/wiki/verify-claim", response_model=VerifyClaimResponse)
+    @app.post("/wiki/verify-claim", response_model=VerifyClaimResponse, dependencies=[Depends(require_api_key)])
     def verify_claim(request: VerifyClaimRequest) -> VerifyClaimResponse:
         pages = score_pages(request.claim, request.max_pages)
         verdict = "supported" if pages and pages[0].confidence == "high" else ("needs_review" if pages else "insufficient_evidence")

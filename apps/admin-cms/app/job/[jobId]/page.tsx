@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { AdminIndexJobDetail } from "../../../lib/admin-types";
-import { ragFetch } from "../../../lib/rag-api";
+import { hermesBrainFetch } from "../../../lib/hermes-brain-api";
 
 function formatValue(value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
@@ -9,7 +9,7 @@ function formatValue(value: unknown) {
 }
 
 export default async function JobDetail({ params }: { params: { jobId: string } }) {
-  const job = await ragFetch<AdminIndexJobDetail>(`/v1/admin/index-jobs/${encodeURIComponent(params.jobId)}`);
+  const job = await hermesBrainFetch<AdminIndexJobDetail>(`/v1/admin/index-jobs/${encodeURIComponent(params.jobId)}`);
   return (
     <>
       <p className="muted"><Link href="/index-jobs">← Back to Index Jobs</Link></p>

@@ -1,5 +1,5 @@
 import type { AdminQueryInspectResponse } from "../../lib/admin-types";
-import { ragFetch } from "../../lib/rag-api";
+import { hermesBrainFetch } from "../../lib/hermes-brain-api";
 
 type PageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>> | Record<string, string | string[] | undefined>;
@@ -30,7 +30,7 @@ export default async function SearchInspector({ searchParams }: PageProps) {
 
   const shouldInspect = Boolean(projectId && workspaceId && role && query);
   const result = shouldInspect
-    ? await ragFetch<AdminQueryInspectResponse>("/v1/admin/inspect-query", {
+    ? await hermesBrainFetch<AdminQueryInspectResponse>("/v1/admin/inspect-query", {
         method: "POST",
         body: JSON.stringify({
           project_id: projectId,

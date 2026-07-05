@@ -19,3 +19,4 @@ th, td { text-align: left; border-bottom: 1px solid #263247; padding: 14px; }
 pre { white-space: pre-wrap; overflow: auto; background: #020617; border-radius: 12px; padding: 14px; }
 .login { max-width: 440px; margin: 12vh auto; }
 .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 20px; }
+.nav-group { margin: 22px 0 8px; color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }

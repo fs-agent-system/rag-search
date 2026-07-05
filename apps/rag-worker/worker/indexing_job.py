@@ -21,7 +21,7 @@ _API_APP_PATH = Path(__file__).resolve().parents[3] / "apps" / "rag-api"
 if _API_APP_PATH.exists():
     sys.path.insert(0, str(_API_APP_PATH))
 from app.metrics import record_index_job
-from app.redis_client import RagRedis
+from app.redis_client import INDEX_JOB_SUMMARY_TTL_SECONDS, INDEX_JOB_TTL_SECONDS, INDEX_METRICS_TTL_SECONDS, RECENT_FAILED_JOBS_TTL_SECONDS, RagRedis
 from app.translator import translate_vi_to_en
 
 COLLECTION = os.getenv("RAG_QDRANT_COLLECTION", os.getenv("QDRANT_COLLECTION", "hermes_rag_chunks"))
@@ -131,7 +131,7 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
 
 
 def _write_job_summary(redis: RagRedis, report: dict[str, Any]) -> None:
-    redis.set_json(RagRedis.index_job_key(str(report["job_id"])), report, 86400)
+    redis.set_json(RagRedis.index_job_key(str(report["job_id"])), report, INDEX_JOB_TTL_SECONDS)
     summary = {
         "job_id": report.get("job_id"),
         "project_id": report.get("project_id"),
@@ -146,16 +146,21 @@ def _write_job_summary(redis: RagRedis, report: dict[str, Any]) -> None:
         "updated_at": report.get("updated_at"),
         "finished_at": report.get("finished_at"),
     }
-    redis.set_json(f"rag:index:job-summary:{report['job_id']}", summary, 86400)
+    redis.set_json(RagRedis.index_job_summary_key(str(report["job_id"])), summary, INDEX_JOB_SUMMARY_TTL_SECONDS)
     try:
         pipe = redis.client.pipeline()
-        pipe.hincrby("rag:index:metrics:jobs_by_status", str(report.get("status") or "unknown"), 1)
-        pipe.incrbyfloat("rag:index:metrics:duration_ms_sum", float(report.get("duration_ms") or 0))
-        pipe.incrby("rag:index:metrics:chunks_indexed_total", int(report.get("chunks_indexed") or 0))
-        pipe.incrby("rag:index:metrics:errors_total", int(report.get("errors_count") or 0))
+        pipe.hincrby(RagRedis.index_metrics_jobs_by_status_key(), str(report.get("status") or "unknown"), 1)
+        pipe.incrbyfloat(RagRedis.index_metrics_duration_key(), float(report.get("duration_ms") or 0))
+        pipe.incrby(RagRedis.index_metrics_chunks_key(), int(report.get("chunks_indexed") or 0))
+        pipe.incrby(RagRedis.index_metrics_errors_key(), int(report.get("errors_count") or 0))
         if report.get("status") in {"failed", "partial"}:
-            pipe.lpush("rag:index:recent-failed-jobs", summary["job_id"])
-            pipe.ltrim("rag:index:recent-failed-jobs", 0, 9)
+            pipe.lpush(RagRedis.recent_failed_jobs_key(), summary["job_id"])
+            pipe.ltrim(RagRedis.recent_failed_jobs_key(), 0, 9)
+        pipe.expire(RagRedis.index_metrics_jobs_by_status_key(), INDEX_METRICS_TTL_SECONDS)
+        pipe.expire(RagRedis.index_metrics_duration_key(), INDEX_METRICS_TTL_SECONDS)
+        pipe.expire(RagRedis.index_metrics_chunks_key(), INDEX_METRICS_TTL_SECONDS)
+        pipe.expire(RagRedis.index_metrics_errors_key(), INDEX_METRICS_TTL_SECONDS)
+        pipe.expire(RagRedis.recent_failed_jobs_key(), RECENT_FAILED_JOBS_TTL_SECONDS)
         pipe.execute()
     except Exception:
         pass

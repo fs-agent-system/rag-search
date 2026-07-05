@@ -33,8 +33,10 @@ def test_common_guidelines_require_rag_first_citations_and_secret_safety():
     profiles = load_yaml(AGENT_PROFILES)
     guidelines = "\n".join(profiles["common_guidelines"])
 
-    assert "project_rag_search" in guidelines
-    assert "project_rag_context_pack" in guidelines
+    assert "wiki_search" in guidelines
+    assert "wiki_context_pack" in guidelines
+    assert profiles["deprecated_tool_aliases"]["project_rag_search"] == "wiki_search"
+    assert profiles["deprecated_tool_aliases"]["project_rag_context_pack"] == "wiki_context_pack"
     assert "cite source file paths" in guidelines
     assert "missing" in guidelines
     assert "secrets" in guidelines
@@ -49,8 +51,8 @@ def test_role_workflows_are_rag_first_and_role_scoped():
         preferred_source_types = set(profile["preferred_source_types"])
         allowed_source_types = set(role_policy[role]["allowed_source_types"]) - set(role_policy[role].get("denied_source_types", []))
 
-        assert "project_rag_search" in workflow
-        assert "project_rag_context_pack" in workflow
+        assert "wiki_search" in workflow
+        assert "wiki_context_pack" in workflow
         assert "Cite source paths" in workflow or "Cite source paths" in profile["prompt"]
         assert preferred_source_types <= allowed_source_types
 

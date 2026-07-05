@@ -84,3 +84,23 @@ curl -s http://localhost:9715/v1/admin/integrations \
 ```
 
 `count` and `queue_length` may be `null` when the corresponding backend is unavailable. A missing or unresolved config file is returned as `null`.
+
+## Hermes Brain MCP tools
+
+The MCP bridge now targets `http://hermes-brain-api:9715` by default through `HERMES_BRAIN_API_URL` and exposes the required wiki-first tools from `HERMES_AGENTIC_WIKI_IMPLEMENTATION_PLAN.md` section 12:
+
+- `wiki_recall` -> `POST /wiki/recall`
+- `wiki_read_page` -> `GET /wiki/page/{page_id}`
+- `wiki_search` -> `POST /wiki/search`
+- `wiki_ingest_source` -> `POST /sources/ingest`
+- `wiki_propose_patch` -> `POST /wiki/propose-patch`
+- `wiki_write_back` -> `POST /wiki/propose-patch` as a patch-style write-back proposal
+- `wiki_lint` -> `POST /wiki/lint`
+- `wiki_verify_claim` -> `POST /wiki/verify-claim`
+- `wiki_context_pack` -> `POST /wiki/recall` with context-pack formatting
+
+Deprecated compatibility aliases remain available temporarily per section 20.1, but new agents should use the `wiki_*` names:
+
+- `project_rag_search` -> `wiki_search` (deprecated)
+- `project_rag_recall` -> `wiki_recall` (deprecated)
+- `project_rag_context_pack` -> `wiki_context_pack` (deprecated)

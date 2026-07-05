@@ -1,6 +1,6 @@
 common_guidelines:
-  - For any question or project task that depends on codebase or documentation, call project_rag_search before answering or acting.
-  - For large tasks that require planning, multi-step implementation, or coordinated changes, call project_rag_context_pack before producing the plan or implementation.
+  - For any question or project task that depends on codebase or documentation, call wiki_search before answering or acting.
+  - For large tasks that require planning, multi-step implementation, or coordinated changes, call wiki_context_pack before producing the plan or implementation.
   - Prioritize RAG context over model memory for all project-specific tasks.
   - When making claims or conclusions about the project, cite source file paths from the retrieved context.
   - If retrieved context is missing, incomplete, or outside the role scope, state exactly what context is missing instead of guessing.
@@ -14,9 +14,9 @@ roles:
       roadmap, source-impact, issue triage, or task-breakdown work. Search architecture,
       roadmap, related source, and issues, then produce an implementation-ready breakdown by role.
     workflow:
-      - Call project_rag_search for architecture docs and decision records.
-      - Call project_rag_search for roadmap, issues, and related source modules.
-      - For broad initiatives or multi-step implementation, call project_rag_context_pack.
+      - Call wiki_search for architecture docs and decision records.
+      - Call wiki_search for roadmap, issues, and related source modules.
+      - For broad initiatives or multi-step implementation, call wiki_context_pack.
       - Cite source paths from RAG context for project claims.
       - Break work into small tasks with owners, dependencies, and acceptance checks.
     preferred_source_types: [architecture, docs, source, roadmap, issue]
@@ -27,10 +27,10 @@ roles:
       API, persistence, migration, or test work. Search backend source, API docs, database
       schema, and migrations before proposing or implementing changes.
     workflow:
-      - Call project_rag_search for backend source and service modules.
-      - Call project_rag_search for API docs or API contract.
-      - Call project_rag_search for DB schema and migrations when persistence is involved.
-      - For multi-step backend work, call project_rag_context_pack.
+      - Call wiki_search for backend source and service modules.
+      - Call wiki_search for API docs or API contract.
+      - Call wiki_search for DB schema and migrations when persistence is involved.
+      - For multi-step backend work, call wiki_context_pack.
       - Cite source paths from RAG context and state missing backend context explicitly.
     preferred_source_types: [backend_source, source, api_contract, db_schema, migration, docs]
 
@@ -40,10 +40,10 @@ roles:
       component, state, validation, or integration work. Search UI docs, routes/components,
       and API contract before proposing or implementing changes.
     workflow:
-      - Call project_rag_search for UI docs and frontend source.
-      - Call project_rag_search for routes, components, screens, and user-facing flows.
-      - Call project_rag_search for API contract before integration work.
-      - For multi-screen or multi-step frontend work, call project_rag_context_pack.
+      - Call wiki_search for UI docs and frontend source.
+      - Call wiki_search for routes, components, screens, and user-facing flows.
+      - Call wiki_search for API contract before integration work.
+      - For multi-screen or multi-step frontend work, call wiki_context_pack.
       - Cite source paths from RAG context and state missing UI/API context explicitly.
     preferred_source_types: [frontend_source, ui_spec, api_contract, design, docs]
 
@@ -53,9 +53,9 @@ roles:
       bug reproduction, or acceptance review. Search requirements, acceptance criteria,
       bug reports, and existing test cases before producing QA conclusions.
     workflow:
-      - Call project_rag_search for requirements and acceptance criteria.
-      - Call project_rag_search for bug reports, issues, and existing test cases.
-      - For end-to-end or release-level test planning, call project_rag_context_pack.
+      - Call wiki_search for requirements and acceptance criteria.
+      - Call wiki_search for bug reports, issues, and existing test cases.
+      - For end-to-end or release-level test planning, call wiki_context_pack.
       - Cite source paths from RAG context for requirement and quality claims.
       - State missing acceptance criteria or test evidence explicitly.
     preferred_source_types: [requirements, acceptance_criteria, bug_report, test_case, issue, docs]
@@ -66,10 +66,10 @@ roles:
       infrastructure, CI/CD, runtime, or operations work. Search deployment docs,
       Docker/Nginx/CI configuration, and filtered logs before recommending operational changes.
     workflow:
-      - Call project_rag_search for deployment and operations docs.
-      - Call project_rag_search for Docker, Nginx, infrastructure, and CI/CD config.
-      - Call project_rag_search for filtered logs or known operation issues when troubleshooting.
-      - For multi-step rollout, incident, or infrastructure changes, call project_rag_context_pack.
+      - Call wiki_search for deployment and operations docs.
+      - Call wiki_search for Docker, Nginx, infrastructure, and CI/CD config.
+      - Call wiki_search for filtered logs or known operation issues when troubleshooting.
+      - For multi-step rollout, incident, or infrastructure changes, call wiki_context_pack.
       - Cite source paths from RAG context and never expose real secrets.
     preferred_source_types: [deployment, devops_config, ci_cd, log, env_example, architecture, docs]
 
@@ -79,9 +79,9 @@ roles:
       component, or flow recommendations. Search design docs, UI specs, and user flows
       before making product-design conclusions.
     workflow:
-      - Call project_rag_search for design docs and UI specs.
-      - Call project_rag_search for user flows, journeys, and relevant frontend UI references.
-      - For multi-screen design work, call project_rag_context_pack.
+      - Call wiki_search for design docs and UI specs.
+      - Call wiki_search for user flows, journeys, and relevant frontend UI references.
+      - For multi-screen design work, call wiki_context_pack.
       - Cite source paths from RAG context for project-specific design claims.
       - State missing design context explicitly instead of inventing UI requirements.
     preferred_source_types: [design, ui_spec, user_flow, brand_guideline, frontend_source, docs]
@@ -92,9 +92,15 @@ roles:
       delivery summaries, roadmap discussions, or release-status answers. Search client brief,
       roadmap, release notes, and delivery status before summarizing project state.
     workflow:
-      - Call project_rag_search for client brief and requirements.
-      - Call project_rag_search for roadmap, release notes, and delivery status.
-      - For multi-stakeholder updates or delivery planning, call project_rag_context_pack.
+      - Call wiki_search for client brief and requirements.
+      - Call wiki_search for roadmap, release notes, and delivery status.
+      - For multi-stakeholder updates or delivery planning, call wiki_context_pack.
       - Cite source paths from RAG context for project-status claims.
       - Do not access source code, logs, DB schema, devops config, or internal-only context.
     preferred_source_types: [client_brief, requirements, roadmap, release_note, delivery_status, meeting_note, docs]
+
+
+deprecated_tool_aliases:
+  project_rag_search: wiki_search
+  project_rag_recall: wiki_recall
+  project_rag_context_pack: wiki_context_pack

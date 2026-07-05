@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from ..auth import require_api_key
 from ..context_pack import build_context_pack
-from ..metrics import record_query
+from ..metrics import record_cache_event, record_query
 from ..redis_client import CONTEXT_PACK_CACHE_TTL_SECONDS, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
 from ..reranker import rerank
 from ..retriever import search_chunks
@@ -18,11 +18,14 @@ router = APIRouter(prefix="/v1/rag", tags=["rag"], dependencies=[Depends(require
 audit_logger = logging.getLogger("rag_api.audit")
 
 
-def _cache_lookup(key: str) -> dict | None:
+def _cache_lookup(key: str, cache_name: str) -> dict | None:
     try:
-        return get_redis().get_json(key)
+        payload = get_redis().get_json(key)
     except Exception:
+        record_cache_event(cache_name, "miss")
         return None
+    record_cache_event(cache_name, "hit" if payload is not None else "miss")
+    return payload
 
 
 def _cache_store(key: str, payload: dict, ttl: int) -> None:
@@ -47,7 +50,7 @@ def search(request: SearchRequest) -> dict:
         translated = bool(request.translate_query and query_language == "vi")
         query_en = translate_vi_to_en(request.query)["translated_text"] if translated else request.query
         key = RagRedis.search_key(request.project_id, request.role, stable_hash({"request": request.model_dump(), "query_en": query_en}))
-        cached = _cache_lookup(key)
+        cached = _cache_lookup(key, "search")
         if cached is not None:
             result_count = len(cached.get("results", []))
             query_id = cached.get("query_id", query_id)
@@ -89,7 +92,7 @@ def context_pack(request: ContextPackRequest) -> dict:
     query_language = detect_language(request.task)
     task_en = translate_vi_to_en(request.task)["translated_text"] if query_language == "vi" else request.task
     key = RagRedis.context_pack_key(request.project_id, request.role, stable_hash({"request": request.model_dump(), "task_en": task_en}))
-    cached = _cache_lookup(key)
+    cached = _cache_lookup(key, "context_pack")
     if cached is not None:
         return cached
     results = rerank(search_chunks(request, policy, query_text=task_en), query_text=task_en, request=request)

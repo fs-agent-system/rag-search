@@ -1,5 +1,5 @@
 import type { AdminIntegrationStatus } from "../../lib/admin-types";
-import { ragFetch } from "../../lib/rag-api";
+import { hermesBrainFetch } from "../../lib/hermes-brain-api";
 
 function statusBadge(status?: string | null) {
   return <span className="badge">{status ?? "unknown"}</span>;
@@ -12,7 +12,7 @@ function formatValue(value: unknown) {
 }
 
 export default async function Integrations() {
-  const integrations = await ragFetch<AdminIntegrationStatus>("/v1/admin/integrations");
+  const integrations = await hermesBrainFetch<AdminIntegrationStatus>("/v1/admin/integrations");
 
   return (
     <>

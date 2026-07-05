@@ -1,5 +1,5 @@
 import type { AdminDashboardResponse } from "../../lib/admin-types";
-import { ragFetch } from "../../lib/rag-api";
+import { hermesBrainFetch } from "../../lib/hermes-brain-api";
 
 function statusBadge(status?: string | null) {
   return <span className="badge">{status ?? "unknown"}</span>;
@@ -16,8 +16,8 @@ function formatValue(value: unknown) {
 }
 
 export default async function Dashboard() {
-  const ready = await ragFetch<{ status: string; roles: string[] }>("/v1/admin/ready");
-  const dashboard = await ragFetch<AdminDashboardResponse>("/v1/admin/dashboard");
+  const ready = await hermesBrainFetch<{ status: string; roles: string[] }>("/v1/admin/ready");
+  const dashboard = await hermesBrainFetch<AdminDashboardResponse>("/v1/admin/dashboard");
 
   return (
     <>

@@ -1,5 +1,5 @@
 import type { AdminLogEntry } from "../../lib/admin-types";
-import { ragFetch } from "../../lib/rag-api";
+import { hermesBrainFetch } from "../../lib/hermes-brain-api";
 
 function formatValue(value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
@@ -8,7 +8,7 @@ function formatValue(value: unknown) {
 }
 
 export default async function Logs() {
-  const logs = await ragFetch<AdminLogEntry[]>("/v1/admin/logs");
+  const logs = await hermesBrainFetch<AdminLogEntry[]>("/v1/admin/logs");
 
   return (
     <>

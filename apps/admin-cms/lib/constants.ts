@@ -1,1 +1,1 @@
-export const ADMIN_COOKIE = "rag_admin_session";
+export const ADMIN_COOKIE = "hermes_brain_admin_session";

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { AdminIndexJobSummary } from "../../lib/admin-types";
-import { ragFetch } from "../../lib/rag-api";
+import { hermesBrainFetch } from "../../lib/hermes-brain-api";
 import { ConfirmSubmit } from "./ConfirmSubmit";
 
 type SearchParams = { project_id?: string; workspace_id?: string; status?: string };
@@ -12,18 +12,18 @@ async function enqueueIndexJob(formData: FormData) {
     ...raw,
     path_prefixes: String(raw.path_prefixes ?? "").split(",").map((value) => value.trim()).filter(Boolean)
   };
-  await ragFetch("/v1/admin/index-jobs", { method: "POST", body: JSON.stringify(payload) });
+  await hermesBrainFetch("/v1/admin/index-jobs", { method: "POST", body: JSON.stringify(payload) });
 }
 
 async function deleteProjectChunks(formData: FormData) {
   "use server";
   const projectId = String(formData.get("project_id") ?? "");
-  await ragFetch(`/v1/admin/projects/${encodeURIComponent(projectId)}/delete-chunks`, { method: "POST" });
+  await hermesBrainFetch(`/v1/admin/projects/${encodeURIComponent(projectId)}/delete-chunks`, { method: "POST" });
 }
 
 async function recreateCollection() {
   "use server";
-  await ragFetch("/v1/admin/collections/recreate", { method: "POST" });
+  await hermesBrainFetch("/v1/admin/collections/recreate", { method: "POST" });
 }
 
 function formatValue(value: unknown) {
@@ -41,7 +41,7 @@ function buildQuery(searchParams: SearchParams) {
 
 export default async function IndexJobs({ searchParams }: { searchParams: SearchParams }) {
   const query = buildQuery(searchParams);
-  const jobs = await ragFetch<{ jobs: AdminIndexJobSummary[] }>(`/v1/admin/index-jobs${query ? `?${query}` : ""}`);
+  const jobs = await hermesBrainFetch<{ jobs: AdminIndexJobSummary[] }>(`/v1/admin/index-jobs${query ? `?${query}` : ""}`);
 
   return (
     <>

@@ -1,7 +1,7 @@
-import type { RagApiClient } from '../clients/rag-api-client.js';
+import type { HermesBrainApiClient } from '../clients/hermes-brain-api-client.js';
 
 export interface ToolDependencies {
-  client: RagApiClient;
+  client: HermesBrainApiClient;
 }
 
 export interface ToolExtra {
@@ -19,8 +19,8 @@ export function textResult(text: string, isError = false): TextToolResult {
 }
 
 export function safeToolError(error: unknown): TextToolResult {
-  const message = error instanceof Error ? error.message : 'RAG tool failed.';
-  return textResult(`RAG tool error: ${message}`, true);
+  const message = error instanceof Error ? error.message : 'Hermes Brain tool failed.';
+  return textResult(`Hermes Brain tool error: ${message}`, true);
 }
 
 export function formatValue(value: unknown): string {

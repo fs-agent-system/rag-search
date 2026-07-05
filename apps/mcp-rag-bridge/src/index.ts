@@ -1,12 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { RagApiClient } from './clients/rag-api-client.js';
+import { HermesBrainApiClient } from './clients/hermes-brain-api-client.js';
 import { aliases, tools } from './tools/wiki-tools.js';
 
-const client = new RagApiClient();
+const client = new HermesBrainApiClient();
 const dependencies = { client };
 
-const server = new McpServer({ name: 'mcp-rag-bridge', version: '0.2.0' });
+const server = new McpServer({ name: 'mcp-hermes-brain-bridge', version: '0.2.0' });
 
 for (const tool of [...tools, ...aliases]) {
   server.registerTool(tool.toolName, {
@@ -22,6 +22,6 @@ async function main() {
 }
 
 main().catch(() => {
-  console.error('mcp-rag-bridge failed to start.');
+  console.error('mcp-hermes-brain-bridge failed to start.');
   process.exit(1);
 });

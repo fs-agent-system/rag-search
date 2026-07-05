@@ -1,28 +1,29 @@
-export interface RagApiClientOptions {
+export interface HermesBrainApiClientOptions {
   baseUrl?: string;
   apiKey?: string;
   adminToken?: string;
   timeoutMs?: number;
 }
 
-export class RagApiSafeError extends Error {
+export class HermesBrainApiSafeError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'RagApiSafeError';
+    this.name = 'HermesBrainApiSafeError';
   }
 }
 
-export class RagApiClient {
+export class HermesBrainApiClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly adminToken?: string;
   private readonly timeoutMs: number;
 
-  constructor(options: RagApiClientOptions = {}) {
+  constructor(options: HermesBrainApiClientOptions = {}) {
+    // Deprecated migration fallbacks: prefer HERMES_BRAIN_API_* over legacy RAG_API_* variables.
     this.baseUrl = (options.baseUrl ?? process.env.HERMES_BRAIN_API_URL ?? process.env.RAG_API_URL ?? 'http://hermes-brain-api:9715').replace(/\/+$/, '');
     this.apiKey = options.apiKey ?? process.env.HERMES_BRAIN_API_KEY ?? process.env.RAG_API_KEY ?? 'change-me';
     this.adminToken = options.adminToken ?? process.env.HERMES_BRAIN_ADMIN_TOKEN ?? process.env.RAG_API_ADMIN_TOKEN;
-    this.timeoutMs = options.timeoutMs ?? Number(process.env.RAG_API_TIMEOUT_MS ?? 15000);
+    this.timeoutMs = options.timeoutMs ?? Number(process.env.HERMES_BRAIN_API_TIMEOUT_MS ?? process.env.RAG_API_TIMEOUT_MS ?? 15000);
   }
 
   async get<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -60,16 +61,16 @@ export class RagApiClient {
       });
 
       if (!response.ok) {
-        throw new RagApiSafeError(`RAG API request failed with HTTP ${response.status}.`);
+        throw new HermesBrainApiSafeError(`Hermes Brain API request failed with HTTP ${response.status}.`);
       }
 
       return (await response.json()) as T;
     } catch (error) {
-      if (error instanceof RagApiSafeError) throw error;
+      if (error instanceof HermesBrainApiSafeError) throw error;
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new RagApiSafeError(`RAG API request timed out after ${this.timeoutMs}ms.`);
+        throw new HermesBrainApiSafeError(`Hermes Brain API request timed out after ${this.timeoutMs}ms.`);
       }
-      throw new RagApiSafeError('RAG API request failed. Check service availability and configuration.');
+      throw new HermesBrainApiSafeError('Hermes Brain API request failed. Check service availability and configuration.');
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener('abort', abortListener);

@@ -188,6 +188,8 @@ class SearchResponse(BaseModel):
     query_original: str
     query_en: str
     results: list[SearchResult]
+    intent: dict[str, Any] = Field(default_factory=dict)
+    workflow: dict[str, Any] = Field(default_factory=dict)
 
 
 class ContextPackResponse(BaseModel):
@@ -198,6 +200,8 @@ class ContextPackResponse(BaseModel):
     context: str
     sources: list[SourceRef]
     policy: dict[str, Any]
+    intent: dict[str, Any] = Field(default_factory=dict)
+    workflow: dict[str, Any] = Field(default_factory=dict)
 
 
 class FeedbackRequest(BaseModel):

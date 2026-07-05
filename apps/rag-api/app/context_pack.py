@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 
-def build_context_pack(request, results: list[dict], task_en: str) -> dict:
+def build_context_pack(request, results: list[dict], task_en: str, workflow: dict | None = None, intent: dict | None = None) -> dict:
     max_chars = request.max_context_tokens * 4
     sections: list[str] = []
     sources: list[dict] = []
@@ -15,7 +15,9 @@ def build_context_pack(request, results: list[dict], task_en: str) -> dict:
             continue
         seen.add(dedup_key)
         text = result.get("translated_text") or result.get("original_text") or result.get("text") or ""
-        header = f"[source: {result.get('path', '')}#chunk-{result.get('chunk_index', 0)} score={result.get('score', 0):.4f} type={result.get('source_type', 'unknown')}]"
+        source_kind = result.get("source_type", "unknown")
+        locator = result.get("path", "") if source_kind == "compiled_wiki_page" else f"{result.get('path', '')}#chunk-{result.get('chunk_index', 0)}"
+        header = f"[source: {locator} score={result.get('score', 0):.4f} type={source_kind}]"
         block = f"{header}\n{text}".strip()
         if used_chars + len(block) > max_chars:
             break
@@ -37,5 +39,7 @@ def build_context_pack(request, results: list[dict], task_en: str) -> dict:
         "task_en": task_en,
         "context": "\n\n".join(sections),
         "sources": sources,
-        "policy": {"must_cite_sources": True, "forbidden_actions": ["expose_secret", "write_env_file"]},
+        "policy": {"must_cite_sources": True, "source_of_truth": "compiled_wiki", "raw_sources_allowed_for": ["verify", "recompile_wiki"], "forbidden_actions": ["expose_secret", "write_env_file"]},
+        "workflow": workflow or {},
+        "intent": intent or {},
     }

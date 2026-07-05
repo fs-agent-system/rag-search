@@ -9,7 +9,7 @@ from ..context_pack import build_context_pack
 from ..metrics import record_cache_event, record_query
 from ..redis_client import CONTEXT_PACK_CACHE_TTL_SECONDS, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
 from ..reranker import rerank
-from ..retriever import search_chunks
+from ..wiki_recall import recall_compiled_wiki
 from ..role_policy import assert_role_allowed, assert_source_types_allowed
 from ..schemas import ContextPackRequest, ContextPackResponse, FeedbackRequest, SearchRequest, SearchResponse
 from ..translator import detect_language, translate_vi_to_en
@@ -56,9 +56,10 @@ def search(request: SearchRequest) -> dict:
             query_id = cached.get("query_id", query_id)
             status = "cached"
             return cached
-        results = rerank(search_chunks(request, policy, query_text=query_en), query_text=query_en, request=request)
+        recall = recall_compiled_wiki(request, policy, query_text=query_en)
+        results = rerank(recall["results"], query_text=query_en, request=request)
         result_count = len(results)
-        payload = {"query_id": query_id, "project_id": request.project_id, "role": request.role, "query_original": request.query, "query_en": query_en, "results": results}
+        payload = {"query_id": query_id, "project_id": request.project_id, "role": request.role, "query_original": request.query, "query_en": query_en, "results": results, "workflow": recall["workflow"], "intent": recall["intent"]}
         _cache_store(key, payload, SEARCH_CACHE_TTL_SECONDS)
         return payload
     except Exception:
@@ -95,8 +96,9 @@ def context_pack(request: ContextPackRequest) -> dict:
     cached = _cache_lookup(key, "context_pack")
     if cached is not None:
         return cached
-    results = rerank(search_chunks(request, policy, query_text=task_en), query_text=task_en, request=request)
-    payload = build_context_pack(request, results, task_en)
+    recall = recall_compiled_wiki(request, policy, query_text=task_en)
+    results = rerank(recall["results"], query_text=task_en, request=request)
+    payload = build_context_pack(request, results, task_en, workflow=recall["workflow"], intent=recall["intent"])
     _cache_store(key, payload, CONTEXT_PACK_CACHE_TTL_SECONDS)
     return payload
 

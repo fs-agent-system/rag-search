@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from typing import Any
-from uuid import uuid4
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from qdrant_client import QdrantClient
@@ -24,6 +26,45 @@ RECENT_JOB_LIMIT = 10
 INDEX_JOB_PREFIX = RagRedis.index_job_key("")
 INDEX_JOB_LIST_LIMIT = 100
 
+
+def _mask_sensitive_text(value: str) -> str:
+    masked = value
+    for secret in (settings.api_key, settings.admin_token):
+        if secret and secret != "change-me" and secret != "change-me-admin":
+            masked = masked.replace(secret, "***")
+    return masked
+
+
+def _mask_url(value: str) -> str:
+    try:
+        parts = urlsplit(value)
+    except Exception:
+        return _mask_sensitive_text(value)
+    netloc = parts.netloc
+    if "@" in netloc:
+        userinfo, host = netloc.rsplit("@", 1)
+        username = userinfo.split(":", 1)[0]
+        netloc = f"{username}:***@{host}" if username else f"***@{host}"
+    masked = urlunsplit((parts.scheme, netloc, parts.path, "***" if parts.query else "", "***" if parts.fragment else ""))
+    return _mask_sensitive_text(masked)
+
+
+def _active_config_paths() -> dict[str, str | None]:
+    paths = {
+        "role_policy": settings.role_policy_path,
+        "source_policy": settings.source_policy_path,
+        "chunking_policy": settings.chunking_policy_path,
+    }
+    return {name: path if path and Path(path).exists() else None for name, path in paths.items()}
+
+
+def _enabled_features() -> dict[str, bool]:
+    return {
+        "translation": True,
+        "caching": bool(settings.redis_url),
+        "metrics": True,
+        "rate_limit": settings.rate_limit_per_minute > 0,
+    }
 
 def _model_to_plain(value: Any) -> Any:
     if hasattr(value, "model_dump"):
@@ -184,6 +225,28 @@ def dashboard() -> AdminDashboardResponse:
         health={"redis": _redis_health(redis), "qdrant": _qdrant_health(qdrant)},
         vector_count=_qdrant_count(qdrant),
     )
+
+
+@admin_router.get("/integrations")
+def integrations() -> dict[str, Any]:
+    redis = get_redis()
+    qdrant = _qdrant_client()
+    return {
+        "api": {"version": settings.app_version},
+        "qdrant": {
+            "url": _mask_url(settings.qdrant_url),
+            "collection": settings.qdrant_collection,
+            "status": _qdrant_health(qdrant).get("status", "unknown"),
+            "count": _qdrant_count(qdrant),
+        },
+        "redis": {
+            "url": _mask_url(settings.redis_url),
+            "status": _redis_health(redis).get("status", "unknown"),
+            "queue_length": _queue_length(redis),
+        },
+        "active_config_paths": _active_config_paths(),
+        "enabled_features": _enabled_features(),
+    }
 
 
 @admin_router.post("/inspect-query")

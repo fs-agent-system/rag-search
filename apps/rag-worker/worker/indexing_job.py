@@ -64,14 +64,20 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         "created_at": queued_at or started_at,
         "updated_at": started_at,
     }
+    existing_report = rag_redis.get_json(RagRedis.index_job_key(job_id))
+    if isinstance(existing_report, dict) and existing_report.get("cancel_requested"):
+        report["status"] = "cancelled"
+        rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
+        rag_redis.release_index_lock(project_id, lock_owner)
+        return report
     rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
     try:
         policy = _load_source_policy(job)
         qdrant = qdrant_client or QdrantClient(url=os.getenv("RAG_QDRANT_URL", os.getenv("QDRANT_URL", "http://qdrant:6333")))
         _ensure_collection(qdrant)
-        force_recreate = job.get("force_recreate") is True
-        if force_recreate:
-            _delete_project_chunks(qdrant, project_id)
+        mode = _index_mode(job)
+        report["mode"] = mode
+        _apply_delete_scope(qdrant, mode=mode, project_id=project_id, workspace_id=workspace_id, path_prefixes=job.get("path_prefixes") or [])
         index_run_id = str(job.get("index_run_id") or uuid.uuid4())
         git_branch = _git_value(workspace, "rev-parse", "--abbrev-ref", "HEAD")
         git_commit = _git_value(workspace, "rev-parse", "HEAD")
@@ -124,8 +130,8 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         if points:
             qdrant.upsert(collection_name=COLLECTION, points=points)
         report["status"] = "ok" if not report["errors"] else "partial"
-        if points and report["status"] == "ok":
-            _delete_stale_project_chunks(qdrant, project_id, index_run_id)
+        if points and report["status"] == "ok" and mode in {"incremental", "force_project", "force_workspace"}:
+            _delete_stale_chunks(qdrant, project_id=project_id, workspace_id=workspace_id if mode == "force_workspace" else None, index_run_id=index_run_id)
         return report
     except Exception as exc:
         report["status"] = "failed"
@@ -168,22 +174,49 @@ def _ensure_collection(client: QdrantClient) -> None:
         client.create_collection(collection_name=COLLECTION, vectors_config=qm.VectorParams(size=VECTOR_SIZE, distance=qm.Distance.COSINE))
 
 
-def _delete_project_chunks(client: QdrantClient, project_id: str) -> None:
-    client.delete(collection_name=COLLECTION, points_selector=qm.FilterSelector(filter=qm.Filter(must=[qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id))])), wait=True)
+def _index_mode(job: dict[str, Any]) -> str:
+    mode = str(job.get("mode") or "")
+    if mode:
+        return mode
+    return "force_project" if job.get("force_recreate") is True else "incremental"
 
 
-def _delete_stale_project_chunks(client: QdrantClient, project_id: str, index_run_id: str) -> None:
+def _filter(*, project_id: str | None = None, workspace_id: str | None = None, path_prefixes: list[str] | None = None, index_run_id: str | None = None, stale: bool = False) -> qm.Filter:
+    must: list[Any] = []
+    must_not: list[Any] = []
+    if project_id:
+        must.append(qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id)))
+    if workspace_id:
+        must.append(qm.FieldCondition(key="workspace_id", match=qm.MatchValue(value=workspace_id)))
+    if path_prefixes:
+        must.append(qm.Filter(should=[qm.FieldCondition(key="path", match=qm.MatchText(text=prefix)) for prefix in path_prefixes]))
+    if index_run_id and stale:
+        must_not.append(qm.FieldCondition(key="index_run_id", match=qm.MatchValue(value=index_run_id)))
+    return qm.Filter(must=must, must_not=must_not)
+
+
+def _delete_by_filter(client: QdrantClient, qdrant_filter: qm.Filter) -> None:
+    client.delete(collection_name=COLLECTION, points_selector=qm.FilterSelector(filter=qdrant_filter), wait=True)
+
+
+def _apply_delete_scope(client: QdrantClient, *, mode: str, project_id: str, workspace_id: str, path_prefixes: list[str]) -> None:
+    if mode == "recreate_collection":
+        try:
+            client.delete_collection(collection_name=COLLECTION)
+        except Exception:
+            pass
+        client.create_collection(collection_name=COLLECTION, vectors_config=qm.VectorParams(size=VECTOR_SIZE, distance=qm.Distance.COSINE))
+    elif mode == "force_project":
+        _delete_by_filter(client, _filter(project_id=project_id))
+    elif mode == "force_workspace":
+        _delete_by_filter(client, _filter(project_id=project_id, workspace_id=workspace_id))
+    elif mode == "path_subset" and path_prefixes:
+        _delete_by_filter(client, _filter(project_id=project_id, workspace_id=workspace_id, path_prefixes=path_prefixes))
+
+
+def _delete_stale_chunks(client: QdrantClient, *, project_id: str, workspace_id: str | None, index_run_id: str) -> None:
     """Delete obsolete chunks only after a full successful run has upserted fresh points."""
-    client.delete(
-        collection_name=COLLECTION,
-        points_selector=qm.FilterSelector(
-            filter=qm.Filter(
-                must=[qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id))],
-                must_not=[qm.FieldCondition(key="index_run_id", match=qm.MatchValue(value=index_run_id))],
-            )
-        ),
-        wait=True,
-    )
+    _delete_by_filter(client, _filter(project_id=project_id, workspace_id=workspace_id, index_run_id=index_run_id, stale=True))
 
 
 def embed_text(text: str) -> list[float]:

@@ -78,6 +78,40 @@ def _model_to_plain(value: Any) -> Any:
     return value
 
 
+
+def _audit_admin_action(redis: RagRedis, action: str, *, destructive: bool = False, **details: Any) -> None:
+    entry = {
+        "action": action,
+        "destructive": destructive,
+        "details": details,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        redis.client.lpush("rag:admin:audit", __import__("json").dumps(entry, ensure_ascii=False, sort_keys=True))
+        redis.client.ltrim("rag:admin:audit", 0, 999)
+    except Exception:
+        pass
+
+
+def _enqueue_admin_index_job(request: IndexWorkspaceRequest, *, mode: str, redis: RagRedis | None = None) -> dict[str, Any]:
+    redis = redis or get_redis()
+    job_id = f"idx_{uuid4().hex}"
+    now = datetime.now(timezone.utc).isoformat()
+    lock_project = request.project_id or "__collection__"
+    if not redis.acquire_index_lock(lock_project, job_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Indexing already running for project_id")
+    payload = {**request.model_dump(), "mode": mode, "admin": True, "force_recreate": mode != "incremental"}
+    job = {"job_id": job_id, **payload, "queued_at": now}
+    redis.set_json(
+        RagRedis.index_job_key(job_id),
+        {"job_id": job_id, **payload, "status": "queued", "queued_at": now, "created_at": now, "updated_at": now},
+        24 * 60 * 60,
+    )
+    redis.enqueue_index_job(job)
+    if mode in {"force_project", "force_workspace", "path_subset", "recreate_collection"}:
+        _audit_admin_action(redis, f"index_job.{mode}", destructive=True, job_id=job_id, project_id=request.project_id, workspace_id=request.workspace_id, collection=settings.qdrant_collection, path_prefixes=request.path_prefixes)
+    return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id, "mode": mode}
+
 def _search_cache_lookup(key: str) -> dict[str, Any] | None:
     try:
         return get_redis().get_json(key)
@@ -303,36 +337,78 @@ def inspect_query(request: SearchRequest) -> dict[str, Any]:
     }
 
 
-@admin_router.post("/reset-index")
-def reset_index() -> dict:
+@admin_router.post("/index-jobs")
+def create_index_job(request: IndexWorkspaceRequest) -> dict[str, Any]:
+    return _enqueue_admin_index_job(request, mode=request.mode)
+
+
+@admin_router.post("/index-jobs/{job_id}/retry")
+def retry_index_job(job_id: str) -> dict[str, Any]:
+    redis = get_redis()
+    key = RagRedis.index_job_key(job_id)
+    payload = redis.get_json(key)
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Index job not found")
+    new_job_id = f"idx_{uuid4().hex}"
+    now = datetime.now(timezone.utc).isoformat()
+    retry_payload = {k: v for k, v in payload.items() if k not in {"job_id", "status", "started_at", "finished_at", "duration_ms", "errors", "errors_count"}}
+    retry_payload.update({"job_id": new_job_id, "status": "queued", "retry_of": job_id, "queued_at": now, "created_at": now, "updated_at": now})
+    redis.set_json(RagRedis.index_job_key(new_job_id), retry_payload, 24 * 60 * 60)
+    redis.enqueue_index_job({**retry_payload, "status": "queued"})
+    _audit_admin_action(redis, "index_job.retry", job_id=job_id, retry_job_id=new_job_id)
+    return {"job_id": new_job_id, "status": "queued", "retry_of": job_id}
+
+
+@admin_router.post("/index-jobs/{job_id}/cancel")
+def cancel_index_job(job_id: str) -> dict[str, Any]:
+    redis = get_redis()
+    key = RagRedis.index_job_key(job_id)
+    payload = redis.get_json(key)
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Index job not found")
+    now = datetime.now(timezone.utc).isoformat()
+    payload.update({"status": "cancelled", "cancel_requested": True, "updated_at": now, "finished_at": now})
+    redis.set_json(key, payload, 24 * 60 * 60)
+    _audit_admin_action(redis, "index_job.cancel", destructive=True, job_id=job_id, project_id=payload.get("project_id"), workspace_id=payload.get("workspace_id"))
+    return {"job_id": job_id, "status": "cancelled"}
+
+
+@admin_router.post("/projects/{project_id}/reindex")
+def reindex_project(project_id: str, request: IndexWorkspaceRequest) -> dict[str, Any]:
+    request.project_id = project_id
+    return _enqueue_admin_index_job(request, mode="force_project")
+
+
+@admin_router.post("/projects/{project_id}/delete-chunks")
+def delete_project_chunks(project_id: str) -> dict[str, Any]:
+    redis = get_redis()
+    client = _qdrant_client()
+    client.delete(collection_name=settings.qdrant_collection, points_selector=qm.FilterSelector(filter=qm.Filter(must=[qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id))])), wait=True)
+    _audit_admin_action(redis, "project.delete_chunks", destructive=True, project_id=project_id, collection=settings.qdrant_collection)
+    return {"status": "deleted", "project_id": project_id, "collection": settings.qdrant_collection}
+
+
+@admin_router.post("/collections/recreate")
+def recreate_collection() -> dict:
+    redis = get_redis()
     client = _qdrant_client()
     try:
         client.delete_collection(collection_name=settings.qdrant_collection)
     except Exception:
-        # Qdrant returns an error if the collection does not exist; the desired state is still empty.
         pass
-    client.create_collection(
-        collection_name=settings.qdrant_collection,
-        vectors_config=qm.VectorParams(size=VECTOR_SIZE, distance=qm.Distance.COSINE),
-    )
-    return {"status": "reset", "collection": settings.qdrant_collection}
+    client.create_collection(collection_name=settings.qdrant_collection, vectors_config=qm.VectorParams(size=VECTOR_SIZE, distance=qm.Distance.COSINE))
+    _audit_admin_action(redis, "collection.recreate", destructive=True, collection=settings.qdrant_collection)
+    return {"status": "recreated", "collection": settings.qdrant_collection}
+
+
+@admin_router.post("/reset-index")
+def reset_index() -> dict:
+    return recreate_collection()
 
 
 @admin_router.post("/reindex-workspace")
 def reindex_workspace(request: IndexWorkspaceRequest) -> dict:
-    redis = get_redis()
-    job_id = f"idx_{uuid4().hex}"
-    now = datetime.now(timezone.utc).isoformat()
-    if not redis.acquire_index_lock(request.project_id, job_id):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Indexing already running for project_id")
-    job = {"job_id": job_id, **request.model_dump(), "force_recreate": True, "queued_at": now}
-    redis.set_json(
-        RagRedis.index_job_key(job_id),
-        {"job_id": job_id, **request.model_dump(), "status": "queued", "admin": True, "force_recreate": True, "queued_at": now, "created_at": now, "updated_at": now},
-        24 * 60 * 60,
-    )
-    redis.enqueue_index_job(job)
-    return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id, "force_recreate": True}
+    return _enqueue_admin_index_job(request, mode="force_workspace")
 
 
 router.include_router(admin_router)

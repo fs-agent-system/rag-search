@@ -3,11 +3,16 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 
+IndexMode = Literal["incremental", "force_project", "force_workspace", "path_subset", "recreate_collection"]
+
+
 class IndexWorkspaceRequest(BaseModel):
     project_id: str
     workspace_id: str = "main-workspace"
     workspace_path: str = "/workspace"
+    mode: IndexMode = "incremental"
     force_recreate: bool = False
+    path_prefixes: list[str] = Field(default_factory=list)
     include_patterns: list[str] = Field(default_factory=lambda: ["**/*.md", "**/*.ts", "**/*.py", "**/*.yml"])
     exclude_patterns: list[str] = Field(default_factory=lambda: ["**/node_modules/**", "**/.git/**", "**/.env"])
     translate_vi_to_en: bool = True

@@ -1,0 +1,63 @@
+from fastapi import FastAPI, HTTPException
+
+from .config import settings
+from .schemas import *
+from .wiki_store import append_raw_source, create_patch_proposal, get_page, score_pages, summarize
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Hermes Brain API", version=settings.app_version)
+
+    @app.get("/health")
+    def health() -> dict:
+        return {"status": "ok", "service": settings.app_name, "version": settings.app_version, "port": settings.port}
+
+    @app.post("/wiki/recall", response_model=RecallResponse)
+    def recall(request: RecallRequest) -> RecallResponse:
+        pages = score_pages(request.query, request.max_pages)
+        warnings = ["compiled wiki pages were read first; vector/verification fallback is disabled in this MVP"]
+        if request.verify:
+            warnings.append("verification fallback requested but not configured; returning compiled wiki context")
+        context = "\n\n".join(f"# {page.title}\nSource: {page.path}\nConfidence: {page.confidence}\n\n{page.body}" for page in pages)
+        return RecallResponse(answer_context=context, pages=[summarize(page) for page in pages], warnings=warnings)
+
+    @app.get("/wiki/page/{page_id}", response_model=WikiPage)
+    def wiki_page(page_id: str) -> WikiPage:
+        page = get_page(page_id)
+        if page is None:
+            raise HTTPException(status_code=404, detail="wiki page not found")
+        return page
+
+    @app.post("/wiki/search", response_model=SearchResponse)
+    def wiki_search(request: SearchRequest) -> SearchResponse:
+        return SearchResponse(pages=[summarize(page) for page in score_pages(request.query, request.max_pages)])
+
+    @app.post("/wiki/propose-patch", response_model=ProposePatchResponse)
+    def propose_patch(request: ProposePatchRequest) -> ProposePatchResponse:
+        proposal_id = create_patch_proposal(request.page_id, request.actor_role, request.reason, request.patch)
+        return ProposePatchResponse(proposal_id=proposal_id, page_id=request.page_id)
+
+    @app.post("/sources/ingest", response_model=SourcesIngestResponse)
+    def sources_ingest(request: SourcesIngestRequest) -> SourcesIngestResponse:
+        try:
+            source_id = append_raw_source(request.source_path, request.source_type, request.actor_role, request.compile_mode, request.content)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return SourcesIngestResponse(source_id=source_id)
+
+    @app.post("/wiki/lint", response_model=LintResponse)
+    def wiki_lint(request: LintRequest) -> LintResponse:
+        warnings = []
+        if request.page_id and get_page(request.page_id) is None:
+            warnings.append(f"page not found: {request.page_id}")
+        return LintResponse(status="warning" if warnings else "ok", warnings=warnings)
+
+    @app.post("/wiki/verify-claim", response_model=VerifyClaimResponse)
+    def verify_claim(request: VerifyClaimRequest) -> VerifyClaimResponse:
+        pages = score_pages(request.claim, request.max_pages)
+        return VerifyClaimResponse(verdict="supported" if pages else "insufficient_evidence", pages=[summarize(page) for page in pages], warnings=["compiled wiki evidence checked before verification fallback"])
+
+    return app
+
+
+app = create_app()

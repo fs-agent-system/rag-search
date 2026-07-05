@@ -78,8 +78,18 @@ class LintRequest(BaseModel):
     page_id: str | None = None
 
 
+class LintIssue(BaseModel):
+    rule_id: str
+    severity: Literal["error", "warning"]
+    path: str
+    message: str
+
+
 class LintResponse(BaseModel):
-    status: Literal["ok", "warning"]
+    status: Literal["ok", "warning", "error"]
+    summary: dict[str, int] = Field(default_factory=dict)
+    issues: list[LintIssue] = Field(default_factory=list)
+    report_path: str | None = None
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -89,6 +99,6 @@ class VerifyClaimRequest(BaseModel):
 
 
 class VerifyClaimResponse(BaseModel):
-    verdict: Literal["supported", "insufficient_evidence"]
+    verdict: Literal["supported", "needs_review", "insufficient_evidence"]
     pages: list[WikiPageSummary] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)

@@ -79,3 +79,53 @@ def test_postgresql_schema_keeps_wiki_body_out_of_metadata_tables():
     assert "content_hash" in wiki_pages_block
     assert "body" not in wiki_pages_block
     assert "content TEXT" not in wiki_pages_block
+
+
+def test_wiki_lint_reports_frontmatter_links_secrets_and_writes_report(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    wiki = brain / "wiki"
+    wiki.mkdir(parents=True)
+    (brain / "lint").mkdir(parents=True)
+    (brain / "lint" / "rules.yaml").write_text(Path("hermes-brain/lint/rules.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    (wiki / "bad.md").write_text(
+        "---\nid: bad\ntype: unknown\nstatus: active\nowner: qa\nsource_refs: []\nrelated_pages:\n  - '[[missing/page]]'\nconfidence: certain\nlast_verified: 2026-01-01\n---\n# Bad\napi_key=abc123",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    response = client.post("/wiki/lint", json={})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "error"
+    rule_ids = {issue["rule_id"] for issue in body["issues"]}
+    assert "invalid-page-type" in rule_ids
+    assert "invalid-confidence" in rule_ids
+    assert "required-source-refs" in rule_ids
+    assert "broken-wikilink" in rule_ids
+    assert "no-secret-pattern" in rule_ids
+    assert (brain / body["report_path"]).exists()
+
+
+def test_wiki_lint_accepts_valid_page_and_verify_claim_needs_high_confidence(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    wiki = brain / "wiki" / "architecture"
+    wiki.mkdir(parents=True)
+    (brain / "lint").mkdir(parents=True)
+    (brain / "lint" / "rules.yaml").write_text(Path("hermes-brain/lint/rules.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    (wiki / "memory-layer.md").write_text(
+        "---\nid: architecture-memory-layer\ntitle: Memory Layer\ntype: architecture\nstatus: active\nowner: technical-lead\nsource_refs:\n  - raw/docs/memory.md\nrelated_pages: []\nconfidence: medium\nlast_verified: 2026-07-05\n---\n# Memory Layer\nHermes memory uses compiled wiki evidence.",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    lint_response = client.post("/wiki/lint", json={"page_id": "architecture-memory-layer"})
+    verify_response = client.post("/wiki/verify-claim", json={"claim": "compiled wiki evidence", "max_pages": 1})
+
+    assert lint_response.status_code == 200
+    assert lint_response.json()["status"] == "ok"
+    assert verify_response.status_code == 200
+    assert verify_response.json()["verdict"] == "needs_review"
+    assert verify_response.json()["pages"][0]["page_id"] == "architecture-memory-layer"

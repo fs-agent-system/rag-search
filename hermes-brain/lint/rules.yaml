@@ -1,3 +1,4 @@
+# Hermes Brain wiki lint rules from HERMES_AGENTIC_WIKI_IMPLEMENTATION_PLAN.md §16.
 required_frontmatter:
   - id
   - type
@@ -30,9 +31,21 @@ allowed_confidence:
   - high
   - medium
   - low
-secret_denylists:
+stale_after_days: 30
+important_types:
+  - runbook
+  - architecture
+  - decision
+secret_denylist:
   - .env
-  - private key
-  - api key
-  - token
-  - credential
+  - "*.pem"
+  - "*.key"
+  - id_rsa
+  - PRIVATE KEY
+  - BEGIN OPENSSH PRIVATE KEY
+  - api_key=
+  - access_token=
+  - refresh_token=
+  - password=
+  - DATABASE_URL=
+  - HERMES_9ROUTER_API_KEY

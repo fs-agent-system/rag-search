@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException
 from .config import settings
 from .metadata_store import init_schema, record_verification
 from .schemas import *
+from .wiki_lint import lint_wiki
 from .wiki_store import append_raw_source, create_patch_proposal, get_page, list_compiled_pages, score_pages, summarize, sync_page_metadata
 
 
@@ -63,17 +64,22 @@ def create_app() -> FastAPI:
 
     @app.post("/wiki/lint", response_model=LintResponse)
     def wiki_lint(request: LintRequest) -> LintResponse:
+        report = lint_wiki(request.page_id)
         warnings = []
-        if request.page_id and get_page(request.page_id) is None:
+        if request.page_id and report["summary"]["files_checked"] == 0:
             warnings.append(f"page not found: {request.page_id}")
-        return LintResponse(status="warning" if warnings else "ok", warnings=warnings)
+        report_path = sorted((settings.hermes_brain_path / "lint" / "reports").glob("wiki-lint-*.json"))[-1]
+        return LintResponse(status=report["status"], summary=report["summary"], issues=report["issues"], report_path=report_path.relative_to(settings.hermes_brain_path).as_posix(), warnings=warnings)
 
     @app.post("/wiki/verify-claim", response_model=VerifyClaimResponse)
     def verify_claim(request: VerifyClaimRequest) -> VerifyClaimResponse:
         pages = score_pages(request.claim, request.max_pages)
-        verdict = "supported" if pages else "insufficient_evidence"
+        verdict = "supported" if pages and pages[0].confidence == "high" else ("needs_review" if pages else "insufficient_evidence")
         record_verification("system", request.claim, verdict, pages[0].confidence if pages else "unknown", pages[0].page_id if pages else None)
-        return VerifyClaimResponse(verdict=verdict, pages=[summarize(page) for page in pages], warnings=["compiled wiki evidence checked before verification fallback"])
+        warnings = ["compiled wiki evidence checked before verification fallback"]
+        if pages and pages[0].confidence != "high":
+            warnings.append("top compiled wiki evidence is not high confidence")
+        return VerifyClaimResponse(verdict=verdict, pages=[summarize(page) for page in pages], warnings=warnings)
 
     return app
 

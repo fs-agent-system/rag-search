@@ -1,16 +1,15 @@
 ---
 id: module-example
+title: Module: Example
 type: module
 status: active
 owner: technical-lead
-project: hermes-agent-workflow
-related_roles:
-  - developer-backend
 source_refs: []
+related_pages: []
 confidence: medium
+created_at: YYYY-MM-DD
+updated_at: YYYY-MM-DD
 last_verified: YYYY-MM-DD
-tags:
-  - module
 ---
 
 # Module: Example

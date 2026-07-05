@@ -1,16 +1,15 @@
 ---
 id: runbook-example
+title: Runbook: Example
 type: runbook
 status: active
 owner: devops
-project: hermes-agent-workflow
-related_roles:
-  - devops
 source_refs: []
+related_pages: []
 confidence: medium
+created_at: YYYY-MM-DD
+updated_at: YYYY-MM-DD
 last_verified: YYYY-MM-DD
-tags:
-  - runbook
 ---
 
 # Runbook: Example

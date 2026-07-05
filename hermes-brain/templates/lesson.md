@@ -1,15 +1,15 @@
 ---
 id: lesson-example
+title: Lesson: Example
 type: lesson
 status: active
 owner: project-coordinator
-project: hermes-agent-workflow
-related_roles: []
 source_refs: []
+related_pages: []
 confidence: medium
+created_at: YYYY-MM-DD
+updated_at: YYYY-MM-DD
 last_verified: YYYY-MM-DD
-tags:
-  - lesson
 ---
 
 # Lesson: Example

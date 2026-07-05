@@ -13,7 +13,6 @@ from qdrant_client import QdrantClient
 from qdrant_client.http import models as qm
 from redis import Redis
 
-from .chunker import chunk_file
 from .scanner import scan_workspace_with_metadata
 from .secret_scanner import scan_secrets
 from .source_policy import SourcePolicy
@@ -93,47 +92,27 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
                 if findings:
                     report["files_skipped_secret"] += 1
                     continue
-                chunks = chunk_file(path, text)
-                for chunk in chunks:
-                    translation = translate_vi_to_en(chunk.text, redis_client=redis_client)
-                    translated = translation["normalized_text_en"]
-                    now = datetime.now(timezone.utc).isoformat()
-                    payload = {
-                        **metadata,
-                        "project_id": project_id,
-                        "index_run_id": index_run_id,
-                        "workspace_id": workspace_id,
-                        "chunk_id": _chunk_id(project_id, workspace_id, metadata["path"], chunk.chunk_index),
-                        "file_name": Path(metadata["path"]).name,
-                        "chunk_index": chunk.chunk_index,
-                        "chunk_kind": chunk.kind,
-                        "heading": chunk.heading,
-                        "language": translation["language"],
-                        "translation_status": translation["translation_status"],
-                        "preserved_terms": translation["preserved_terms"],
-                        "original_text": translation["original_text"],
-                        "normalized_text_en": translated,
-                        "translated_text": translated,
-                        "chunk_text_original": translation["original_text"],
-                        "chunk_text_en": translated,
-                        "text": translated,
-                        "content_hash": _sha256(chunk.text),
-                        "git_branch": git_branch,
-                        "git_commit": git_commit,
-                        "created_at": now,
-                        "updated_at": now,
-                    }
-                    _validate_payload(payload)
-                    points.append(qm.PointStruct(id=_point_id(payload["chunk_id"]), vector=embed_text(translated), payload=payload))
+                page = _compile_wiki_page(path, text, metadata, workspace)
+                page_points = _wiki_page_points(
+                    page,
+                    metadata=metadata,
+                    project_id=project_id,
+                    workspace_id=workspace_id,
+                    index_run_id=index_run_id,
+                    git_branch=git_branch,
+                    git_commit=git_commit,
+                    redis_client=redis_client,
+                )
+                points.extend(page_points)
                 report["files_indexed"] += 1
-                report["chunks_indexed"] += len(chunks)
+                report["chunks_indexed"] += len(page_points)
             except Exception as exc:  # keep one bad file from aborting the job
                 report["errors"].append({"path": str(path), "error": str(exc)})
         if points:
             qdrant.upsert(collection_name=COLLECTION, points=points)
         report["status"] = "ok" if not report["errors"] else "partial"
         if points and report["status"] == "ok" and mode in {"incremental", "force_project", "force_workspace"}:
-            _delete_stale_chunks(qdrant, project_id=project_id, workspace_id=workspace_id if mode == "force_workspace" else None, index_run_id=index_run_id)
+            _delete_stale_wiki_points(qdrant, project_id=project_id, workspace_id=workspace_id if mode == "force_workspace" else None, index_run_id=index_run_id)
         return report
     except Exception as exc:
         report["status"] = "failed"
@@ -248,10 +227,124 @@ def _apply_delete_scope(client: QdrantClient, *, mode: str, project_id: str, wor
         _delete_by_filter(client, _filter(project_id=project_id, workspace_id=workspace_id, path_prefixes=path_prefixes))
 
 
-def _delete_stale_chunks(client: QdrantClient, *, project_id: str, workspace_id: str | None, index_run_id: str) -> None:
-    """Delete obsolete chunks only after a full successful run has upserted fresh points."""
+def _delete_stale_wiki_points(client: QdrantClient, *, project_id: str, workspace_id: str | None, index_run_id: str) -> None:
+    """Delete obsolete wiki summary/section points only after fresh page points exist."""
     _delete_by_filter(client, _filter(project_id=project_id, workspace_id=workspace_id, index_run_id=index_run_id, stale=True))
 
+
+
+def _compile_wiki_page(path: Path, text: str, metadata: dict[str, Any], workspace: Path) -> dict[str, Any]:
+    frontmatter, body = _split_frontmatter(text)
+    rel_path = metadata.get("path") or path.relative_to(workspace).as_posix()
+    title = str(frontmatter.get("title") or _first_heading(body) or path.stem.replace("-", " ").title())
+    page_id = str(frontmatter.get("id") or Path(rel_path).with_suffix("").as_posix().replace("/", "-"))
+    page_type = str(frontmatter.get("type") or metadata.get("source_type") or _type_from_path(rel_path))
+    source_refs = _frontmatter_list(frontmatter.get("source_refs")) or [rel_path]
+    return {
+        "page_id": page_id,
+        "path": rel_path,
+        "title": title,
+        "type": page_type,
+        "summary": str(frontmatter.get("summary") or _summary(body)),
+        "source_refs": source_refs,
+        "confidence": str(frontmatter.get("confidence") or "unknown"),
+        "updated_at": str(frontmatter.get("updated_at") or frontmatter.get("last_verified") or datetime.now(timezone.utc).isoformat()),
+        "body": body,
+        "frontmatter": frontmatter,
+    }
+
+
+def _wiki_page_points(page: dict[str, Any], *, metadata: dict[str, Any], project_id: str, workspace_id: str, index_run_id: str, git_branch: str, git_commit: str, redis_client: Redis) -> list[qm.PointStruct]:
+    now = datetime.now(timezone.utc).isoformat()
+    sections = [("summary", page["summary"]), *_extract_sections(page["body"])]
+    points: list[qm.PointStruct] = []
+    for section, section_text in sections:
+        text_to_index = "\n".join([page["title"], page["summary"], section_text]).strip()
+        translation = translate_vi_to_en(text_to_index, redis_client=redis_client)
+        indexed_text = translation["normalized_text_en"]
+        payload = {
+            "page_id": page["page_id"],
+            "path": page["path"],
+            "title": page["title"],
+            "type": page["type"],
+            "summary": page["summary"],
+            "section": section,
+            "source_refs": page["source_refs"],
+            "confidence": page["confidence"],
+            "updated_at": page["updated_at"],
+            "project_id": project_id,
+            "workspace_id": workspace_id,
+            "index_run_id": index_run_id,
+            "source_type": page["type"],
+            "security_level": metadata.get("security_level"),
+            "role_scopes": metadata.get("role_scopes", []),
+            "tags": _frontmatter_list(page["frontmatter"].get("tags")) or metadata.get("tags", []),
+            "text": indexed_text,
+            "original_text": text_to_index,
+            "translated_text": indexed_text,
+            "language": translation["language"],
+            "translation_status": translation["translation_status"],
+            "git_branch": git_branch,
+            "git_commit": git_commit,
+            "created_at": now,
+        }
+        _validate_payload(payload)
+        point_key = _page_point_id(project_id, workspace_id, page["page_id"], section)
+        points.append(qm.PointStruct(id=_point_id(point_key), vector=embed_text(indexed_text), payload=payload))
+    return points
+
+
+def _split_frontmatter(raw: str) -> tuple[dict[str, Any], str]:
+    if not raw.startswith("---\n"):
+        return {}, raw
+    end = raw.find("\n---", 4)
+    if end == -1:
+        return {}, raw
+    meta: dict[str, Any] = {}
+    for line in raw[4:end].splitlines():
+        if ":" in line and not line.startswith(" "):
+            key, value = line.split(":", 1)
+            meta[key.strip()] = value.strip().strip('"')
+    return meta, raw[end + 4 :].lstrip()
+
+
+def _frontmatter_list(value: Any) -> list[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    if not value:
+        return []
+    text = str(value).strip()
+    if text.startswith("[") and text.endswith("]"):
+        return [item.strip().strip('"\'') for item in text[1:-1].split(",") if item.strip()]
+    return [text]
+
+
+def _extract_sections(body: str) -> list[tuple[str, str]]:
+    sections: list[tuple[str, list[str]]] = []
+    current = "body"
+    for line in body.splitlines():
+        if line.startswith("#"):
+            current = line.lstrip("# ").strip() or current
+            sections.append((current, []))
+        elif sections:
+            sections[-1][1].append(line)
+    return [(heading, "\n".join(lines).strip()) for heading, lines in sections if "\n".join(lines).strip()]
+
+
+def _first_heading(body: str) -> str | None:
+    for line in body.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return None
+
+
+def _summary(body: str) -> str:
+    return " ".join(body.split())[:600]
+
+
+def _type_from_path(path: str) -> str:
+    parts = path.split("/")
+    return parts[1] if len(parts) > 2 and parts[0] == "wiki" else "wiki"
 
 def embed_text(text: str) -> list[float]:
     digest = hashlib.sha256(text.encode("utf-8")).digest()
@@ -259,15 +352,14 @@ def embed_text(text: str) -> list[float]:
 
 
 
-def _chunk_id(project_id: str, workspace_id: str, path: str, chunk_index: int) -> str:
-    return _sha256(f"{project_id}:{workspace_id}:{path}:{chunk_index}")
+def _page_point_id(project_id: str, workspace_id: str, page_id: str, section: str) -> str:
+    return _sha256(f"{project_id}:{workspace_id}:{page_id}:{section}")
 
 
 _REQUIRED_PAYLOAD_KEYS = {
-    "chunk_id", "project_id", "workspace_id", "index_run_id", "source_type", "security_level",
-    "role_scopes", "path", "file_name", "file_ext", "language", "chunk_index",
-    "chunk_text_original", "chunk_text_en", "content_hash", "git_branch",
-    "git_commit", "created_at", "updated_at", "tags",
+    "page_id", "path", "title", "type", "summary", "section", "source_refs",
+    "confidence", "updated_at", "project_id", "workspace_id", "index_run_id",
+    "source_type", "security_level", "role_scopes", "text",
 }
 
 

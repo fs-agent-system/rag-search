@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import _REPO_ROOT
-from .retriever import expand_query, _path_boost, _tokenize
+from .retriever import expand_query, search_pages, _path_boost, _tokenize
 
 WIKI_ROOT = _REPO_ROOT / "hermes-brain"
 COMPILED_WIKI_DIR = WIKI_ROOT / "wiki"
@@ -38,11 +38,19 @@ def recall_compiled_wiki(request: Any, policy: dict, query_text: str | None = No
     primary = _score_pages(query, pages, mode="page")
     selected = [item for item in primary if item[0] > 0][:max_pages]
     semantic_used = False
+    secondary_channel = None
     if allow_secondary_semantic and _needs_secondary_recall(selected):
         secondary = _score_pages(query, pages, mode="section")
         selected = _merge_scored_pages(selected, secondary)[:max_pages]
         semantic_used = True
+        secondary_channel = "local_wiki_sections"
     results = [_page_to_result(page, score, query, intent, semantic_used) for score, page in selected]
+    if allow_secondary_semantic and _needs_qdrant_secondary(results):
+        qdrant_results = search_pages(request, policy, query_text=query)
+        if qdrant_results:
+            results = _merge_result_dicts(results, qdrant_results)[:max_pages]
+            semantic_used = True
+            secondary_channel = "qdrant_wiki_page_sections"
     return {
         "intent": intent,
         "results": results,
@@ -51,6 +59,8 @@ def recall_compiled_wiki(request: Any, policy: dict, query_text: str | None = No
             "wiki_root": _display_path(COMPILED_WIKI_DIR),
             "read_index_first": INDEX_PATH.exists(),
             "secondary_semantic_search": semantic_used,
+            "secondary_channel": secondary_channel,
+            "qdrant_usage": "only_when_direct_wiki_lookup_is_insufficient",
             "raw_chunks_allowed_for": ["verify", "recompile_wiki"],
             "write_back": _proposed_write_back(query, results),
         },
@@ -158,6 +168,23 @@ def _page_to_result(page: WikiPage, score: float, query: str, intent: dict[str, 
         "translated_text": None,
     }
 
+
+
+def _needs_qdrant_secondary(results: list[dict]) -> bool:
+    if not results:
+        return True
+    confident = [result for result in results[:2] if not (result.get("metadata") or {}).get("needs_verification")]
+    return len(confident) < 2 or max(float(result.get("score") or 0) for result in results[:2]) < 0.35
+
+
+def _merge_result_dicts(primary: list[dict], secondary: list[dict]) -> list[dict]:
+    merged = {str((item.get("metadata") or {}).get("page_id") or item.get("path")): item for item in primary}
+    for item in secondary:
+        key = str((item.get("metadata") or {}).get("page_id") or item.get("path"))
+        current = merged.get(key)
+        if current is None or float(item.get("score") or 0) > float(current.get("score") or 0):
+            merged[key] = item
+    return sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)
 
 def _proposed_write_back(query: str, results: list[dict]) -> dict[str, Any] | None:
     if results:

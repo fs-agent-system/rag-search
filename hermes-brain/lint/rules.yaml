@@ -1,0 +1,38 @@
+required_frontmatter:
+  - id
+  - type
+  - status
+  - owner
+  - source_refs
+  - confidence
+  - last_verified
+allowed_types:
+  - overview
+  - architecture
+  - decision
+  - role
+  - module
+  - workflow
+  - runbook
+  - error
+  - lesson
+  - skill
+  - glossary
+  - query
+  - external-research
+allowed_statuses:
+  - draft
+  - active
+  - accepted
+  - deprecated
+  - stale
+allowed_confidence:
+  - high
+  - medium
+  - low
+secret_denylists:
+  - .env
+  - private key
+  - api key
+  - token
+  - credential

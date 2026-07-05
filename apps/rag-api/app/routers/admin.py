@@ -10,9 +10,12 @@ from qdrant_client.http import models as qm
 
 from ..auth import require_admin_token, require_api_key
 from ..config import settings
-from ..redis_client import INDEX_QUEUE_KEY, RagRedis, get_redis
-from ..role_policy import load_role_policy
-from ..schemas import AdminDashboardResponse, IndexWorkspaceRequest
+from ..redis_client import INDEX_QUEUE_KEY, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
+from ..role_policy import assert_role_allowed, assert_source_types_allowed, build_qdrant_filter, load_role_policy
+from ..reranker import rerank
+from ..retriever import search_chunks
+from ..schemas import AdminDashboardResponse, IndexWorkspaceRequest, SearchRequest
+from ..translator import detect_language, translate_vi_to_en
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"], dependencies=[Depends(require_api_key)])
 admin_router = APIRouter(dependencies=[Depends(require_admin_token)])
@@ -21,6 +24,24 @@ RECENT_JOB_LIMIT = 10
 INDEX_JOB_PREFIX = RagRedis.index_job_key("")
 INDEX_JOB_LIST_LIMIT = 100
 
+
+def _model_to_plain(value: Any) -> Any:
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json", exclude_none=True)
+    if hasattr(value, "dict"):
+        return value.dict(exclude_none=True)
+    if isinstance(value, list):
+        return [_model_to_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _model_to_plain(item) for key, item in value.items()}
+    return value
+
+
+def _search_cache_lookup(key: str) -> dict[str, Any] | None:
+    try:
+        return get_redis().get_json(key)
+    except Exception:
+        return None
 
 
 def _decode(value: Any) -> Any:
@@ -163,6 +184,60 @@ def dashboard() -> AdminDashboardResponse:
         health={"redis": _redis_health(redis), "qdrant": _qdrant_health(qdrant)},
         vector_count=_qdrant_count(qdrant),
     )
+
+
+@admin_router.post("/inspect-query")
+def inspect_query(request: SearchRequest) -> dict[str, Any]:
+    policy = assert_role_allowed(request.role, request.top_k)
+    assert_source_types_allowed(request.role, request.source_types)
+    detected_language = detect_language(request.query)
+    translated = bool(request.translate_query and detected_language == "vi")
+    translation = translate_vi_to_en(request.query) if translated else None
+    query_en = translation["translated_text"] if translation else request.query
+    cache_key = RagRedis.search_key(
+        request.project_id,
+        request.role,
+        stable_hash({"request": request.model_dump(), "query_en": query_en}),
+    )
+    cached_payload = _search_cache_lookup(cache_key)
+    source_types = request.source_types
+    qdrant_filter = build_qdrant_filter(
+        role=request.role,
+        project_id=request.project_id,
+        workspace_id=request.workspace_id,
+        source_types=source_types,
+        path_prefixes=request.path_prefixes,
+        policy=policy,
+    )
+    raw_candidates = search_chunks(request, policy, query_text=query_en)
+    reranked_results = rerank(raw_candidates, query_text=query_en, request=request)
+    return {
+        "query_original": request.query,
+        "detected_language": detected_language,
+        "query_en": query_en,
+        "translation": translation,
+        "cache": {
+            "key": cache_key,
+            "hit": cached_payload is not None,
+            "status": "hit" if cached_payload is not None else "miss",
+            "ttl_seconds": SEARCH_CACHE_TTL_SECONDS,
+            "cached_result_count": len(cached_payload.get("results", [])) if isinstance(cached_payload, dict) else 0,
+        },
+        "role_policy": {"role": request.role, "applied": policy},
+        "qdrant_filters": _model_to_plain(qdrant_filter),
+        "raw_candidates": raw_candidates,
+        "reranked_results": reranked_results,
+        "score_explanations": [
+            {
+                "id": result.get("id"),
+                "path": result.get("path"),
+                "chunk_index": result.get("chunk_index"),
+                "score": result.get("score"),
+                "score_explanation": result.get("score_explanation", {}),
+            }
+            for result in reranked_results
+        ],
+    }
 
 
 @admin_router.post("/reset-index")

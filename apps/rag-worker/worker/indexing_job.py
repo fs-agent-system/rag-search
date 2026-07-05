@@ -50,7 +50,10 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         policy = _load_source_policy(job)
         qdrant = qdrant_client or QdrantClient(url=os.getenv("RAG_QDRANT_URL", os.getenv("QDRANT_URL", "http://qdrant:6333")))
         _ensure_collection(qdrant)
-        _delete_project_chunks(qdrant, project_id)
+        force_recreate = job.get("force_recreate") is True
+        if force_recreate:
+            _delete_project_chunks(qdrant, project_id)
+        index_run_id = str(job.get("index_run_id") or uuid.uuid4())
         git_branch = _git_value(workspace, "rev-parse", "--abbrev-ref", "HEAD")
         git_commit = _git_value(workspace, "rev-parse", "HEAD")
 
@@ -71,8 +74,9 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
                     payload = {
                         **metadata,
                         "project_id": project_id,
+                        "index_run_id": index_run_id,
                         "workspace_id": workspace_id,
-                        "chunk_id": _chunk_id(project_id, workspace_id, metadata["path"], chunk.chunk_index, chunk.text),
+                        "chunk_id": _chunk_id(project_id, workspace_id, metadata["path"], chunk.chunk_index),
                         "file_name": Path(metadata["path"]).name,
                         "chunk_index": chunk.chunk_index,
                         "chunk_kind": chunk.kind,
@@ -101,6 +105,8 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         if points:
             qdrant.upsert(collection_name=COLLECTION, points=points)
         report["status"] = "ok" if not report["errors"] else "partial"
+        if points and report["status"] == "ok":
+            _delete_stale_project_chunks(qdrant, project_id, index_run_id)
         return report
     except Exception as exc:
         report["status"] = "failed"
@@ -142,18 +148,32 @@ def _delete_project_chunks(client: QdrantClient, project_id: str) -> None:
     client.delete(collection_name=COLLECTION, points_selector=qm.FilterSelector(filter=qm.Filter(must=[qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id))])), wait=True)
 
 
+def _delete_stale_project_chunks(client: QdrantClient, project_id: str, index_run_id: str) -> None:
+    """Delete obsolete chunks only after a full successful run has upserted fresh points."""
+    client.delete(
+        collection_name=COLLECTION,
+        points_selector=qm.FilterSelector(
+            filter=qm.Filter(
+                must=[qm.FieldCondition(key="project_id", match=qm.MatchValue(value=project_id))],
+                must_not=[qm.FieldCondition(key="index_run_id", match=qm.MatchValue(value=index_run_id))],
+            )
+        ),
+        wait=True,
+    )
+
+
 def embed_text(text: str) -> list[float]:
     digest = hashlib.sha256(text.encode("utf-8")).digest()
     return [digest[idx % len(digest)] / 255.0 for idx in range(VECTOR_SIZE)]
 
 
 
-def _chunk_id(project_id: str, workspace_id: str, path: str, chunk_index: int, text: str) -> str:
-    return _sha256(f"{project_id}:{workspace_id}:{path}:{chunk_index}:{_sha256(text)}")
+def _chunk_id(project_id: str, workspace_id: str, path: str, chunk_index: int) -> str:
+    return _sha256(f"{project_id}:{workspace_id}:{path}:{chunk_index}")
 
 
 _REQUIRED_PAYLOAD_KEYS = {
-    "chunk_id", "project_id", "workspace_id", "source_type", "security_level",
+    "chunk_id", "project_id", "workspace_id", "index_run_id", "source_type", "security_level",
     "role_scopes", "path", "file_name", "file_ext", "language", "chunk_index",
     "chunk_text_original", "chunk_text_en", "content_hash", "git_branch",
     "git_commit", "created_at", "updated_at", "tags",

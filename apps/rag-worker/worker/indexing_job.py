@@ -45,7 +45,26 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
     elif not rag_redis.acquire_index_lock(project_id, lock_owner):
         return {"project_id": project_id, "status": "locked"}
 
-    report: dict[str, Any] = {"project_id": project_id, "workspace": str(workspace), "status": "running", "files_scanned": 0, "files_indexed": 0, "files_skipped_secret": 0, "chunks_indexed": 0, "errors": []}
+    queued_at = str(job.get("queued_at") or job.get("created_at") or "") or None
+    started = datetime.now(timezone.utc)
+    started_at = started.isoformat()
+    report: dict[str, Any] = {
+        "job_id": job_id,
+        "project_id": project_id,
+        "workspace_id": workspace_id,
+        "workspace": str(workspace),
+        "status": "running",
+        "files_scanned": 0,
+        "files_indexed": 0,
+        "files_skipped_secret": 0,
+        "chunks_indexed": 0,
+        "errors": [],
+        "queued_at": queued_at,
+        "started_at": started_at,
+        "created_at": queued_at or started_at,
+        "updated_at": started_at,
+    }
+    rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
     try:
         policy = _load_source_policy(job)
         qdrant = qdrant_client or QdrantClient(url=os.getenv("RAG_QDRANT_URL", os.getenv("QDRANT_URL", "http://qdrant:6333")))
@@ -113,6 +132,11 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         report["errors"].append({"error": str(exc)})
         raise
     finally:
+        finished = datetime.now(timezone.utc)
+        report["finished_at"] = finished.isoformat()
+        report["updated_at"] = report["finished_at"]
+        report["duration_ms"] = round((finished - started).total_seconds() * 1000, 2)
+        report["errors_count"] = len(report.get("errors", []))
         rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
         rag_redis.release_index_lock(project_id, lock_owner)
 

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 from uuid import uuid4
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qm
 
@@ -17,6 +18,9 @@ router = APIRouter(prefix="/v1/admin", tags=["admin"], dependencies=[Depends(req
 admin_router = APIRouter(dependencies=[Depends(require_admin_token)])
 VECTOR_SIZE = 384
 RECENT_JOB_LIMIT = 10
+INDEX_JOB_PREFIX = RagRedis.index_job_key("")
+INDEX_JOB_LIST_LIMIT = 100
+
 
 
 def _decode(value: Any) -> Any:
@@ -62,18 +66,54 @@ def _index_locks(redis: RagRedis) -> list[dict[str, Any]]:
     return sorted(locks, key=lambda item: item["key"])
 
 
-def _recent_jobs(redis: RagRedis) -> list[dict[str, Any]]:
+def _normalize_job(key: str, payload: Any, ttl_seconds: int | None = None) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        payload = {"value": payload}
+    job_id = key.removeprefix(INDEX_JOB_PREFIX)
+    errors = payload.get("errors")
+    errors_count = len(errors) if isinstance(errors, list) else int(payload.get("errors_count") or 0)
+    return {
+        "key": key,
+        "job_id": str(payload.get("job_id") or job_id),
+        "project_id": payload.get("project_id"),
+        "workspace_id": payload.get("workspace_id"),
+        "status": payload.get("status"),
+        "files_scanned": int(payload.get("files_scanned") or 0),
+        "files_indexed": int(payload.get("files_indexed") or 0),
+        "chunks_indexed": int(payload.get("chunks_indexed") or 0),
+        "files_skipped_secret": int(payload.get("files_skipped_secret") or 0),
+        "errors_count": errors_count,
+        "created_at": payload.get("created_at"),
+        "updated_at": payload.get("updated_at"),
+        "queued_at": payload.get("queued_at"),
+        "started_at": payload.get("started_at"),
+        "finished_at": payload.get("finished_at"),
+        "duration_ms": payload.get("duration_ms"),
+        "ttl_seconds": ttl_seconds,
+        **payload,
+    }
+
+
+def _index_jobs(redis: RagRedis, *, project_id: str | None = None, workspace_id: str | None = None, status: str | None = None, limit: int = INDEX_JOB_LIST_LIMIT) -> list[dict[str, Any]]:
     jobs: list[dict[str, Any]] = []
     try:
-        for raw_key in redis.client.scan_iter(match="rag:index:job:*"):
+        for raw_key in redis.client.scan_iter(match=f"{INDEX_JOB_PREFIX}*"):
             key = _decode(raw_key)
-            payload = redis.get_json(key) or {}
-            if not isinstance(payload, dict):
-                payload = {"value": payload}
-            jobs.append({"key": key, "job_id": key.removeprefix("rag:index:job:"), "ttl_seconds": redis.client.ttl(key), **payload})
+            job = _normalize_job(key, redis.get_json(key) or {}, redis.client.ttl(key))
+            if project_id and job.get("project_id") != project_id:
+                continue
+            if workspace_id and job.get("workspace_id") != workspace_id:
+                continue
+            if status and job.get("status") != status:
+                continue
+            jobs.append(job)
     except Exception:
         return jobs
-    return sorted(jobs, key=lambda item: str(item.get("updated_at") or item.get("created_at") or item.get("job_id") or ""), reverse=True)[:RECENT_JOB_LIMIT]
+    return sorted(jobs, key=lambda item: str(item.get("updated_at") or item.get("finished_at") or item.get("started_at") or item.get("created_at") or item.get("queued_at") or item.get("job_id") or ""), reverse=True)[:limit]
+
+
+def _recent_jobs(redis: RagRedis) -> list[dict[str, Any]]:
+    return _index_jobs(redis, limit=RECENT_JOB_LIMIT)
 
 
 def _qdrant_count(client: QdrantClient) -> int | None:
@@ -88,6 +128,27 @@ def _qdrant_count(client: QdrantClient) -> int | None:
 def ready() -> dict:
     policy = load_role_policy()
     return {"status": "ready", "roles": sorted(policy.get("roles", {}).keys())}
+
+
+@admin_router.get("/index-jobs")
+def list_index_jobs(
+    project_id: str | None = Query(default=None),
+    workspace_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=INDEX_JOB_LIST_LIMIT, ge=1, le=500),
+) -> dict[str, Any]:
+    redis = get_redis()
+    return {"jobs": _index_jobs(redis, project_id=project_id, workspace_id=workspace_id, status=status, limit=limit)}
+
+
+@admin_router.get("/index-jobs/{job_id}")
+def get_index_job(job_id: str) -> dict[str, Any]:
+    redis = get_redis()
+    key = RagRedis.index_job_key(job_id)
+    payload = redis.get_json(key)
+    if payload is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Index job not found")
+    return _normalize_job(key, payload, redis.client.ttl(key))
 
 
 @admin_router.get("/dashboard", response_model=AdminDashboardResponse)
@@ -123,10 +184,15 @@ def reset_index() -> dict:
 def reindex_workspace(request: IndexWorkspaceRequest) -> dict:
     redis = get_redis()
     job_id = f"idx_{uuid4().hex}"
+    now = datetime.now(timezone.utc).isoformat()
     if not redis.acquire_index_lock(request.project_id, job_id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Indexing already running for project_id")
-    job = {"job_id": job_id, **request.model_dump(), "force_recreate": True}
-    redis.set_json(RagRedis.index_job_key(job_id), {"status": "queued", "project_id": request.project_id, "admin": True, "force_recreate": True}, 24 * 60 * 60)
+    job = {"job_id": job_id, **request.model_dump(), "force_recreate": True, "queued_at": now}
+    redis.set_json(
+        RagRedis.index_job_key(job_id),
+        {"job_id": job_id, **request.model_dump(), "status": "queued", "admin": True, "force_recreate": True, "queued_at": now, "created_at": now, "updated_at": now},
+        24 * 60 * 60,
+    )
     redis.enqueue_index_job(job)
     return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id, "force_recreate": True}
 

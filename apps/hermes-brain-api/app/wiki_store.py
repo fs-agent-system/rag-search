@@ -34,7 +34,7 @@ def _parse_page(path: Path) -> WikiPage:
     title = frontmatter.get("title") or next((line.lstrip("# ").strip() for line in body.splitlines() if line.startswith("#")), path.stem)
     summary = frontmatter.get("summary") or " ".join(body.split())[:240]
     rel = path.relative_to(brain_root()).as_posix()
-    page_id = frontmatter.get("page_id") or path.stem
+    page_id = frontmatter.get("page_id") or frontmatter.get("id") or path.stem
     metadata = get_page_metadata(page_id) or {}
     return WikiPage(
         page_id=page_id,

@@ -43,6 +43,24 @@ services:
       timeout: 5s
       retries: 5
 
+
+  hermes-brain-api:
+    build: ./apps/hermes-brain-api
+    profiles: ["hermes-brain"]
+    environment:
+      HERMES_BRAIN_PATH: /workspace/hermes-brain
+      HERMES_BRAIN_API_HOST: 0.0.0.0
+      HERMES_BRAIN_API_PORT: 9715
+    ports:
+      - "9715:9715"
+    volumes:
+      - ./hermes-brain:/workspace/hermes-brain
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9715/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   rag-worker:
     build: ./apps/rag-worker
     env_file: .env

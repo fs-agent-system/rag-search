@@ -1,0 +1,67 @@
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.config import settings
+from app.main import create_app
+
+
+def test_health_reports_hermes_brain_api():
+    client = TestClient(create_app())
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["service"] == "hermes-brain-api"
+    assert response.json()["port"] == 9715
+
+
+def test_recall_reads_compiled_wiki_before_fallback(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    page_dir = brain / "wiki" / "decisions"
+    page_dir.mkdir(parents=True)
+    (page_dir / "ADR-0001-use-agentic-wiki.md").write_text(
+        "---\npage_id: adr-0001-use-agentic-wiki\ntitle: ADR-0001: Use Agentic Wiki\nsummary: Hermes uses compiled wiki first.\nconfidence: high\nlast_verified: 2026-07-05\n---\n# ADR\nCompiled wiki memory is primary.",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    response = client.post("/wiki/recall", json={"query": "compiled wiki memory", "max_pages": 1})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pages"][0]["page_id"] == "adr-0001-use-agentic-wiki"
+    assert "Compiled wiki memory is primary" in body["answer_context"]
+    assert "compiled wiki pages were read first" in body["warnings"][0]
+
+
+def test_sources_ingest_appends_raw_jsonl(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+    payload = {"source_path": "raw/docs/hermes-rag-plan.md", "source_type": "markdown_doc", "actor_role": "project-coordinator", "compile_mode": "update_related_pages", "content": "safe source"}
+
+    first = client.post("/sources/ingest", json=payload)
+    second = client.post("/sources/ingest", json=payload)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    raw_file = brain / "raw" / "ingested" / "raw-docs-hermes-rag-plan-md.jsonl"
+    assert raw_file.exists()
+    assert len(raw_file.read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_propose_patch_creates_pending_proposal_not_page_rewrite(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    page_dir = brain / "wiki" / "architecture"
+    page_dir.mkdir(parents=True)
+    page = page_dir / "memory-layer.md"
+    page.write_text("# Memory\noriginal", encoding="utf-8")
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    response = client.post("/wiki/propose-patch", json={"page_id": "memory-layer", "actor_role": "developer-backend", "reason": "review", "patch": "@@ patch @@"})
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "pending"
+    assert page.read_text(encoding="utf-8") == "# Memory\noriginal"
+    assert list((brain / "proposals").glob("*.json"))

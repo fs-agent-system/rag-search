@@ -1,16 +1,7 @@
+import type { AdminDashboardResponse } from "../../lib/admin-types";
 import { ragFetch } from "../../lib/rag-api";
 
-type HealthStatus = { status: string; error?: string };
-type DashboardData = {
-  collection: string;
-  queue_length: number | null;
-  locks: Array<{ key: string; project_id?: string; owner?: string | null; ttl_seconds?: number }>;
-  recent_jobs: Array<Record<string, unknown> & { key: string; job_id: string; status?: string; project_id?: string; ttl_seconds?: number }>;
-  health: { redis?: HealthStatus; qdrant?: HealthStatus };
-  vector_count: number | null;
-};
-
-function statusBadge(status?: string) {
+function statusBadge(status?: string | null) {
   return <span className="badge">{status ?? "unknown"}</span>;
 }
 
@@ -22,7 +13,7 @@ function formatValue(value: unknown) {
 
 export default async function Dashboard() {
   const ready = await ragFetch<{ status: string; roles: string[] }>("/v1/admin/ready");
-  const dashboard = await ragFetch<DashboardData>("/v1/admin/dashboard");
+  const dashboard = await ragFetch<AdminDashboardResponse>("/v1/admin/dashboard");
 
   return (
     <>

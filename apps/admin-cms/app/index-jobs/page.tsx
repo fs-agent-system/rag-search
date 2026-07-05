@@ -1,25 +1,7 @@
 import Link from "next/link";
+import type { AdminIndexJobSummary } from "../../lib/admin-types";
 import { ragFetch } from "../../lib/rag-api";
 import { ConfirmSubmit } from "./ConfirmSubmit";
-
-type IndexJob = {
-  job_id: string;
-  project_id?: string;
-  workspace_id?: string;
-  status?: string;
-  mode?: string;
-  files_scanned?: number;
-  files_indexed?: number;
-  chunks_indexed?: number;
-  files_skipped_secret?: number;
-  errors_count?: number;
-  created_at?: string;
-  updated_at?: string;
-  queued_at?: string;
-  started_at?: string;
-  finished_at?: string;
-  duration_ms?: number;
-};
 
 type SearchParams = { project_id?: string; workspace_id?: string; status?: string };
 
@@ -59,7 +41,7 @@ function buildQuery(searchParams: SearchParams) {
 
 export default async function IndexJobs({ searchParams }: { searchParams: SearchParams }) {
   const query = buildQuery(searchParams);
-  const jobs = await ragFetch<{ jobs: IndexJob[] }>(`/v1/admin/index-jobs${query ? `?${query}` : ""}`);
+  const jobs = await ragFetch<{ jobs: AdminIndexJobSummary[] }>(`/v1/admin/index-jobs${query ? `?${query}` : ""}`);
 
   return (
     <>

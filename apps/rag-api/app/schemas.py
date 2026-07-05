@@ -1,6 +1,6 @@
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 IndexMode = Literal["incremental", "force_project", "force_workspace", "path_subset", "recreate_collection"]
@@ -18,15 +18,6 @@ class IndexWorkspaceRequest(BaseModel):
     translate_vi_to_en: bool = True
 
 
-class AdminDashboardResponse(BaseModel):
-    collection: str
-    queue_length: int | None = None
-    locks: list[dict[str, Any]] = Field(default_factory=list)
-    recent_jobs: list[dict[str, Any]] = Field(default_factory=list)
-    health: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    vector_count: int | None = None
-
-
 class SearchRequest(BaseModel):
     project_id: str
     workspace_id: str = "main-workspace"
@@ -39,6 +30,119 @@ class SearchRequest(BaseModel):
     translate_query: bool = True
     include_original_text: bool = True
     include_translated_text: bool = True
+
+
+
+
+class AdminReadyResponse(BaseModel):
+    status: str
+    roles: list[str]
+
+
+class AdminIndexLock(BaseModel):
+    key: str
+    project_id: str | None = None
+    owner: str | None = None
+    ttl_seconds: int | None = None
+
+
+class AdminServiceHealth(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+    error: str | None = None
+
+
+class AdminIndexJobSummary(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    key: str | None = None
+    job_id: str
+    project_id: str | None = None
+    workspace_id: str | None = None
+    status: str | None = None
+    mode: str | None = None
+    files_scanned: int = 0
+    files_indexed: int = 0
+    chunks_indexed: int = 0
+    files_skipped_secret: int = 0
+    errors_count: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+    queued_at: str | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
+    duration_ms: int | float | None = None
+    ttl_seconds: int | None = None
+
+
+class AdminIndexJobDetail(AdminIndexJobSummary):
+    errors: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class AdminDashboardResponse(BaseModel):
+    collection: str
+    queue_length: int | None = None
+    locks: list[AdminIndexLock] = Field(default_factory=list)
+    recent_jobs: list[AdminIndexJobSummary] = Field(default_factory=list)
+    health: dict[str, AdminServiceHealth] = Field(default_factory=dict)
+    vector_count: int | None = None
+
+
+class AdminQueryInspectRequest(SearchRequest):
+    pass
+
+
+class AdminQueryInspectResponse(BaseModel):
+    query_original: str
+    detected_language: str
+    query_en: str
+    translation: dict[str, Any] | None = None
+    cache: dict[str, Any]
+    role_policy: dict[str, Any]
+    qdrant_filters: dict[str, Any]
+    raw_candidates: list[dict[str, Any]] = Field(default_factory=list)
+    reranked_results: list[dict[str, Any]] = Field(default_factory=list)
+    score_explanations: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class AdminLogEntry(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    action: str | None = None
+    level: str = "info"
+    source: str = "rag-api"
+    message: str | None = None
+    destructive: bool = False
+    details: dict[str, Any] = Field(default_factory=dict)
+    created_at: str | None = None
+
+
+class AdminIntegrationStatus(BaseModel):
+    api: dict[str, Any]
+    qdrant: dict[str, Any]
+    redis: dict[str, Any]
+    active_config_paths: dict[str, str | None]
+    enabled_features: dict[str, bool]
+
+
+class AdminManualActionRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=1000)
+    confirm: bool = False
+
+
+class AdminManualActionResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+    project_id: str | None = None
+    collection: str | None = None
+    job_id: str | None = None
+    retry_of: str | None = None
+
+
+class AdminIndexJobsResponse(BaseModel):
+    jobs: list[AdminIndexJobSummary]
 
 
 class ContextPackRequest(BaseModel):

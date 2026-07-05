@@ -1,16 +1,5 @@
+import type { AdminQueryInspectResponse } from "../../lib/admin-types";
 import { ragFetch } from "../../lib/rag-api";
-
-type InspectorResult = {
-  query_original: string;
-  detected_language: string;
-  query_en: string;
-  cache: { key: string; hit: boolean; status: string; ttl_seconds?: number; cached_result_count?: number };
-  role_policy: { role: string; applied: Record<string, unknown> };
-  qdrant_filters: Record<string, unknown>;
-  raw_candidates: Array<Record<string, unknown>>;
-  reranked_results: Array<Record<string, unknown>>;
-  score_explanations: Array<Record<string, unknown>>;
-};
 
 type PageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>> | Record<string, string | string[] | undefined>;
@@ -41,7 +30,7 @@ export default async function SearchInspector({ searchParams }: PageProps) {
 
   const shouldInspect = Boolean(projectId && workspaceId && role && query);
   const result = shouldInspect
-    ? await ragFetch<InspectorResult>("/v1/admin/inspect-query", {
+    ? await ragFetch<AdminQueryInspectResponse>("/v1/admin/inspect-query", {
         method: "POST",
         body: JSON.stringify({
           project_id: projectId,

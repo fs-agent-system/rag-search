@@ -1,14 +1,7 @@
+import type { AdminIntegrationStatus } from "../../lib/admin-types";
 import { ragFetch } from "../../lib/rag-api";
 
-type IntegrationData = {
-  api: { version: string };
-  qdrant: { url: string; collection: string; status: string; count: number | null };
-  redis: { url: string; status: string; queue_length: number | null };
-  active_config_paths: { role_policy?: string | null; source_policy?: string | null; chunking_policy?: string | null };
-  enabled_features: { translation: boolean; caching: boolean; metrics: boolean; rate_limit: boolean };
-};
-
-function statusBadge(status?: string) {
+function statusBadge(status?: string | null) {
   return <span className="badge">{status ?? "unknown"}</span>;
 }
 
@@ -19,7 +12,7 @@ function formatValue(value: unknown) {
 }
 
 export default async function Integrations() {
-  const integrations = await ragFetch<IntegrationData>("/v1/admin/integrations");
+  const integrations = await ragFetch<AdminIntegrationStatus>("/v1/admin/integrations");
 
   return (
     <>

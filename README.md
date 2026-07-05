@@ -1,70 +1,135 @@
-# Hermes Multi-Agent RAG
+# Hermes Brain Agentic Wiki
 
-MVP repository for a Hermes Agent RAG service using FastAPI, Qdrant, Redis, a Python indexing worker, and a TypeScript MCP bridge.
+Hermes Brain Agentic Wiki is the primary memory layer for Hermes Agent. It stores durable, compiled project knowledge as a Git-native Markdown wiki, exposes a FastAPI recall/search/writeback API, and keeps databases in supporting roles instead of making vector search the source of truth.
 
-## Start
+## Start Hermes Brain
 
-Create a runtime environment file from the documented template before starting the containers:
+Create a runtime environment file from the documented template before starting containers:
 
 ```bash
 cp .env.example .env
-# Edit .env and replace RAG_API_KEY and RAG_ADMIN_TOKEN before exposing staging.
-docker compose up --build
+# Edit .env before exposing staging. Keep non-default secrets for any enabled legacy RAG services.
 ```
 
-`.env.example` is only a template/reference for required variables. Docker Compose loads `.env` for `rag-api` and `rag-worker`, so do not rely on `.env.example` as a runtime secret source. Before exposing a staging deployment, set strong non-default values for `RAG_API_KEY` and `RAG_ADMIN_TOKEN` in `.env`.
+Start the Hermes Brain API with the Docker Compose profile and explicit services so the legacy `rag-api` service does not bind the same port:
+
+```bash
+docker compose --profile hermes-brain up --build hermes-brain-api postgres
+```
 
 Services:
 
-- Qdrant: <http://localhost:6333>
-- Redis: `localhost:6379`
-- RAG API: <http://localhost:9715>
+- Hermes Brain API: <http://localhost:9715>
+- PostgreSQL metadata/audit database: `localhost:5432`
+- Markdown wiki source of truth: [`hermes-brain/`](hermes-brain/)
 
-## Health check
+### Storage model
+
+- **Markdown wiki is the source of truth.** Compiled pages under `hermes-brain/wiki/` are the durable knowledge Hermes should read first and cite for project-specific answers.
+- **Qdrant is secondary only.** Use vector indexes as an optional recall accelerator or fallback after compiled wiki recall works; do not treat Qdrant chunks as canonical knowledge.
+- **Redis is runtime state.** Use Redis for ephemeral queues, locks, caches, rate limits, and other runtime coordination, not durable wiki content.
+- **PostgreSQL stores metadata and audit.** PostgreSQL records wiki page metadata, source records, patch proposals, lint/verification records, and audit events; wiki body text remains in Markdown.
+
+## Hermes Brain API endpoints
+
+All examples below assume the Hermes Brain API is listening on `http://localhost:9715`.
+
+### `GET /health`
+
+Checks whether the Hermes Brain API process is alive.
 
 ```bash
-curl http://localhost:9715/v1/health
+curl http://localhost:9715/health
 ```
 
-Expected MVP response includes `status: ok`, `service: hermes-rag-api`, Qdrant/Redis status fields, and version.
+### `POST /wiki/recall`
 
-## Index workspace
+Reads compiled wiki pages first and returns an answer context plus the page summaries used to build it.
 
 ```bash
-curl -X POST http://localhost:9715/v1/index/workspace \
+curl -X POST http://localhost:9715/wiki/recall \
   -H 'content-type: application/json' \
-  -H "Authorization: Bearer ${RAG_API_KEY:-change-me}" \
   -d '{
-    "project_id": "claw3d-hermes",
-    "workspace_id": "main-workspace",
-    "workspace_path": "/workspace",
-    "force_recreate": false,
-    "include_patterns": ["**/*.md", "**/*.ts", "**/*.py", "**/*.yml"],
-    "exclude_patterns": ["**/node_modules/**", "**/.git/**", "**/.env"],
-    "translate_vi_to_en": true
+    "query": "How does Hermes Brain store durable knowledge?",
+    "role": "technical-lead",
+    "project": "hermes-agent-workflow",
+    "max_pages": 5,
+    "verify": false
   }'
 ```
 
-The worker mounts the same `/config` and read-only `/workspace` paths as the API.
+### `GET /wiki/page/{page_id}`
 
-## Search
+Fetches one compiled wiki page by `page_id` and returns its frontmatter, summary fields, and Markdown body.
 
 ```bash
-curl -X POST http://localhost:9715/v1/rag/search \
+curl http://localhost:9715/wiki/page/adr-0001-agentic-wiki-memory-layer
+```
+
+### `POST /wiki/search`
+
+Searches compiled wiki pages and returns ranked page summaries without constructing a full recall context.
+
+```bash
+curl -X POST http://localhost:9715/wiki/search \
   -H 'content-type: application/json' \
-  -H "Authorization: Bearer ${RAG_API_KEY:-change-me}" \
   -d '{
-    "project_id": "claw3d-hermes",
-    "workspace_id": "main-workspace",
-    "role": "technical-lead",
-    "query": "Tìm kiến trúc RAG cho Hermes Agent dùng Qdrant và Redis",
-    "query_language": "vi",
-    "top_k": 8,
-    "source_types": ["docs", "architecture", "devops_config"],
-    "path_prefixes": ["docs/"],
-    "translate_query": true,
-    "include_original_text": true,
-    "include_translated_text": true
+    "query": "Qdrant secondary Redis runtime PostgreSQL audit",
+    "max_pages": 10
+  }'
+```
+
+### `POST /sources/ingest`
+
+Appends a raw source ingestion record for later compilation into the Markdown wiki.
+
+```bash
+curl -X POST http://localhost:9715/sources/ingest \
+  -H 'content-type: application/json' \
+  -d '{
+    "source_path": "raw/docs/hermes-brain-note.md",
+    "source_type": "markdown_doc",
+    "actor_role": "project-coordinator",
+    "compile_mode": "update_related_pages",
+    "content": "Source material to compile into durable wiki knowledge."
+  }'
+```
+
+### `POST /wiki/propose-patch`
+
+Creates a pending patch proposal instead of rewriting a compiled page directly.
+
+```bash
+curl -X POST http://localhost:9715/wiki/propose-patch \
+  -H 'content-type: application/json' \
+  -d '{
+    "page_id": "adr-0001-agentic-wiki-memory-layer",
+    "actor_role": "developer-backend",
+    "reason": "Document updated storage responsibilities",
+    "patch": "@@ proposed markdown diff @@"
+  }'
+```
+
+### `POST /wiki/lint`
+
+Runs wiki lint rules for all pages or for one page when `page_id` is supplied.
+
+```bash
+curl -X POST http://localhost:9715/wiki/lint \
+  -H 'content-type: application/json' \
+  -d '{}'
+```
+
+### `POST /wiki/verify-claim`
+
+Checks a claim against compiled wiki evidence before any verification fallback.
+
+```bash
+curl -X POST http://localhost:9715/wiki/verify-claim \
+  -H 'content-type: application/json' \
+  -d '{
+    "claim": "Hermes Brain treats Markdown wiki pages as the source of truth.",
+    "max_pages": 5
   }'
 ```
 
@@ -89,6 +154,82 @@ Unit tests are designed to run in CI without external services:
 PYTHONPATH=apps/rag-api:apps/rag-worker pytest -m "not integration"
 ```
 
+Hermes Brain API tests can also be run directly:
+
+```bash
+PYTHONPATH=apps/hermes-brain-api pytest apps/hermes-brain-api/tests
+```
+
+## Legacy / compatibility mode
+
+The original Hermes Multi-Agent RAG API is still available for compatibility while Hermes Brain becomes the primary workflow. In this mode, FastAPI indexes workspace documents into Qdrant, uses Redis for worker/runtime coordination, and exposes the existing `/v1/*` RAG endpoints.
+
+Start the legacy RAG stack without the Hermes Brain profile:
+
+```bash
+cp .env.example .env
+# Edit .env and replace RAG_API_KEY and RAG_ADMIN_TOKEN before exposing staging.
+docker compose up --build rag-api rag-worker qdrant redis
+```
+
+`.env.example` is only a template/reference for required variables. Docker Compose loads `.env` for `rag-api` and `rag-worker`, so do not rely on `.env.example` as a runtime secret source. Before exposing a staging deployment, set strong non-default values for `RAG_API_KEY` and `RAG_ADMIN_TOKEN` in `.env`.
+
+Legacy services:
+
+- Qdrant: <http://localhost:6333>
+- Redis: `localhost:6379`
+- RAG API: <http://localhost:9715>
+
+### Legacy health check
+
+```bash
+curl http://localhost:9715/v1/health
+```
+
+Expected MVP response includes `status: ok`, `service: hermes-rag-api`, Qdrant/Redis status fields, and version.
+
+### Legacy index workspace
+
+```bash
+curl -X POST http://localhost:9715/v1/index/workspace \
+  -H 'content-type: application/json' \
+  -H "Authorization: Bearer ${RAG_API_KEY:-change-me}" \
+  -d '{
+    "project_id": "claw3d-hermes",
+    "workspace_id": "main-workspace",
+    "workspace_path": "/workspace",
+    "force_recreate": false,
+    "include_patterns": ["**/*.md", "**/*.ts", "**/*.py", "**/*.yml"],
+    "exclude_patterns": ["**/node_modules/**", "**/.git/**", "**/.env"],
+    "translate_vi_to_en": true
+  }'
+```
+
+The worker mounts the same `/config` and read-only `/workspace` paths as the API.
+
+### Legacy search
+
+```bash
+curl -X POST http://localhost:9715/v1/rag/search \
+  -H 'content-type: application/json' \
+  -H "Authorization: Bearer ${RAG_API_KEY:-change-me}" \
+  -d '{
+    "project_id": "claw3d-hermes",
+    "workspace_id": "main-workspace",
+    "role": "technical-lead",
+    "query": "Tìm kiến trúc RAG cho Hermes Agent dùng Qdrant và Redis",
+    "query_language": "vi",
+    "top_k": 8,
+    "source_types": ["docs", "architecture", "devops_config"],
+    "path_prefixes": ["docs/"],
+    "translate_query": true,
+    "include_original_text": true,
+    "include_translated_text": true
+  }'
+```
+
+### Legacy integration tests
+
 Integration tests require Qdrant and Redis from Docker Compose. Start the services, then opt in with `RUN_RAG_INTEGRATION=1`:
 
 ```bash
@@ -101,8 +242,8 @@ The integration suite indexes a temporary sample workspace, searches it as `tech
 ## Production hardening
 
 - API logs are structured JSON and redact credential-shaped fields. Query audit logs record `query_hash` only, never the raw query.
-- Prometheus-compatible process metrics are exposed at `GET /metrics`.
-- Redis-backed rate limiting is enabled for authenticated API calls (`RAG_RATE_LIMIT_PER_MINUTE`).
-- Destructive admin operations require both `Authorization: Bearer $RAG_API_KEY` and `X-Admin-Token: $RAG_ADMIN_TOKEN`.
-- Docker Compose mounts the workspace read-only (`./:/workspace:ro`) and config read-only (`./config:/config:ro`).
-- Qdrant backup and restore notes are documented in [docs/QDRANT_BACKUP_RESTORE.md](docs/QDRANT_BACKUP_RESTORE.md).
+- Prometheus-compatible process metrics are exposed at `GET /metrics` for the legacy RAG API.
+- Redis-backed rate limiting is enabled for authenticated legacy RAG API calls (`RAG_RATE_LIMIT_PER_MINUTE`).
+- Destructive legacy admin operations require both `Authorization: Bearer $RAG_API_KEY` and `X-Admin-Token: $RAG_ADMIN_TOKEN`.
+- Docker Compose mounts the workspace read-only (`./:/workspace:ro`) and config read-only (`./config:/config:ro`) for legacy RAG services.
+- Qdrant backup and restore notes are documented in [docs/QDRANT_BACKUP_RESTORE.md](docs/QDRANT_BACKUP_RESTORE.md), but Qdrant remains a secondary index for Hermes Brain.

@@ -13,6 +13,15 @@ class IndexWorkspaceRequest(BaseModel):
     translate_vi_to_en: bool = True
 
 
+class AdminDashboardResponse(BaseModel):
+    collection: str
+    queue_length: int | None = None
+    locks: list[dict[str, Any]] = Field(default_factory=list)
+    recent_jobs: list[dict[str, Any]] = Field(default_factory=list)
+    health: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    vector_count: int | None = None
+
+
 class SearchRequest(BaseModel):
     project_id: str
     workspace_id: str = "main-workspace"

@@ -9,3 +9,7 @@
 
 ### Lint
 - Initial lint has not been run yet.
+
+### Decisions
+- Added [[decisions/ADR-0001-agentic-wiki-memory-layer]] to record Agentic Wiki as the Hermes memory layer.
+

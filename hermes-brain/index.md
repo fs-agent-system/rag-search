@@ -3,7 +3,7 @@
 ## Start Here
 - [[overview/hermes-agent-workflow]]
 - [[architecture/memory-layer]]
-- [[decisions/ADR-0001-use-agentic-wiki]]
+- [[decisions/ADR-0001-agentic-wiki-memory-layer]]
 
 ## Roles
 - [[roles/project-coordinator]]

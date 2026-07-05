@@ -1,3 +1,7 @@
+import pytest
+
+pytestmark = pytest.mark.legacy_rag
+
 from app.redis_client import (
     ADMIN_AUDIT_TTL_SECONDS,
     CONTEXT_PACK_CACHE_TTL_SECONDS,

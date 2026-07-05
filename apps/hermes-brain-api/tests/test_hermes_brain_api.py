@@ -1,4 +1,18 @@
+import pytest
+
+pytestmark = pytest.mark.hermes_brain
+
+import sys
 from pathlib import Path
+
+APP_ROOT = Path(__file__).resolve().parents[1]
+app_root = str(APP_ROOT)
+if app_root in sys.path:
+    sys.path.remove(app_root)
+sys.path.insert(0, app_root)
+for module_name in list(sys.modules):
+    if module_name == "app" or module_name.startswith("app."):
+        del sys.modules[module_name]
 
 from fastapi.testclient import TestClient
 

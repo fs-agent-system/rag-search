@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.legacy_rag
+
 from worker.chunker import chunk_file, chunk_text, detect_language
 
 

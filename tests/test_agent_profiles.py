@@ -1,3 +1,7 @@
+import pytest
+
+pytestmark = pytest.mark.hermes_brain
+
 from pathlib import Path
 
 import yaml
@@ -29,12 +33,14 @@ def test_agent_profiles_define_all_required_roles():
     assert set(profiles["roles"]) == REQUIRED_ROLES
 
 
-def test_common_guidelines_require_rag_first_citations_and_secret_safety():
+def test_common_guidelines_require_wiki_first_citations_and_secret_safety():
     profiles = load_yaml(AGENT_PROFILES)
     guidelines = "\n".join(profiles["common_guidelines"])
 
     assert "wiki_search" in guidelines
     assert "wiki_context_pack" in guidelines
+    assert "compiled wiki context" in guidelines
+    assert "Qdrant/vector results as secondary only" in guidelines
     assert profiles["deprecated_tool_aliases"]["project_rag_search"] == "wiki_search"
     assert profiles["deprecated_tool_aliases"]["project_rag_context_pack"] == "wiki_context_pack"
     assert "cite source file paths" in guidelines
@@ -42,7 +48,7 @@ def test_common_guidelines_require_rag_first_citations_and_secret_safety():
     assert "secrets" in guidelines
 
 
-def test_role_workflows_are_rag_first_and_role_scoped():
+def test_role_workflows_are_wiki_first_and_role_scoped():
     profiles = load_yaml(AGENT_PROFILES)
     role_policy = load_yaml(ROLE_POLICY)["roles"]
 
@@ -53,6 +59,7 @@ def test_role_workflows_are_rag_first_and_role_scoped():
 
         assert "wiki_search" in workflow
         assert "wiki_context_pack" in workflow
+        assert "project_rag_" not in workflow
         assert "Cite source paths" in workflow or "Cite source paths" in profile["prompt"]
         assert preferred_source_types <= allowed_source_types
 

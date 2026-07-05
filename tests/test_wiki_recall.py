@@ -1,3 +1,7 @@
+import pytest
+
+pytestmark = pytest.mark.hermes_brain
+
 from pathlib import Path
 
 from app.schemas import SearchRequest

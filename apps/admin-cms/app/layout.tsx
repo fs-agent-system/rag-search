@@ -7,7 +7,8 @@ const nav = [
   ["Index Jobs", "/index-jobs"],
   ["Search Inspector", "/search-inspector"],
   ["Logs", "/logs"],
-  ["Settings / Integrations", "/settings"]
+  ["Integrations", "/integrations"],
+  ["Settings", "/settings"]
 ];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

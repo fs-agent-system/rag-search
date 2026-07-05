@@ -13,8 +13,7 @@ router = APIRouter(prefix="/v1/index", tags=["index"], dependencies=[Depends(req
 def index_workspace(request: IndexWorkspaceRequest) -> dict:
     redis = get_redis()
     job_id = f"idx_{uuid4().hex}"
-    lock_key = RagRedis.index_lock_key(request.project_id)
-    if redis.client.exists(lock_key):
+    if not redis.acquire_index_lock(request.project_id, job_id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Indexing already running for project_id")
     job = {"job_id": job_id, **request.model_dump()}
     redis.set_json(RagRedis.index_job_key(job_id), {"status": "queued", "project_id": request.project_id}, 24 * 60 * 60)

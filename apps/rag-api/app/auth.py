@@ -6,7 +6,6 @@ from .config import settings
 from .redis_client import get_redis
 
 _BEARER_PREFIX = "Bearer "
-_RATE_LIMIT_PER_MINUTE = 60
 
 
 async def require_api_key(authorization: str | None = Header(default=None)) -> None:
@@ -27,10 +26,16 @@ async def require_api_key(authorization: str | None = Header(default=None)) -> N
         )
 
     try:
-        if get_redis().hit_rate_limit(token, _RATE_LIMIT_PER_MINUTE):
+        if get_redis().hit_rate_limit(token, settings.rate_limit_per_minute):
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Rate limit exceeded")
     except HTTPException:
         raise
     except Exception:
         # Redis should not make authenticated MVP endpoints unavailable.
         return
+
+
+async def require_admin_token(x_admin_token: str | None = Header(default=None)) -> None:
+    """Require a separate admin token for destructive/admin-only operations."""
+    if not x_admin_token or not compare_digest(x_admin_token.strip(), settings.admin_token):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin authorization required")

@@ -14,7 +14,7 @@ from qdrant_client.http import models as qm
 from ..auth import require_admin_token, require_api_key
 from ..config import settings
 from ..metrics import metrics_snapshot
-from ..redis_client import INDEX_QUEUE_KEY, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
+from ..redis_client import ADMIN_AUDIT_TTL_SECONDS, INDEX_JOB_TTL_SECONDS, INDEX_QUEUE_KEY, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
 from ..role_policy import assert_role_allowed, assert_source_types_allowed, build_qdrant_filter, load_role_policy
 from ..reranker import rerank
 from ..retriever import search_chunks
@@ -102,8 +102,9 @@ def _audit_admin_action(redis: RagRedis, action: str, *, destructive: bool = Fal
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     try:
-        redis.client.lpush("rag:admin:audit", json.dumps(entry, ensure_ascii=False, sort_keys=True))
-        redis.client.ltrim("rag:admin:audit", 0, 999)
+        redis.client.lpush(RagRedis.admin_audit_key(), json.dumps(entry, ensure_ascii=False, sort_keys=True))
+        redis.client.ltrim(RagRedis.admin_audit_key(), 0, 999)
+        redis.client.expire(RagRedis.admin_audit_key(), ADMIN_AUDIT_TTL_SECONDS)
     except Exception:
         pass
 
@@ -120,7 +121,7 @@ def _enqueue_admin_index_job(request: IndexWorkspaceRequest, *, mode: str, redis
     redis.set_json(
         RagRedis.index_job_key(job_id),
         {"job_id": job_id, **payload, "status": "queued", "queued_at": now, "created_at": now, "updated_at": now},
-        24 * 60 * 60,
+        INDEX_JOB_TTL_SECONDS,
     )
     redis.enqueue_index_job(job)
     if mode in {"force_project", "force_workspace", "path_subset", "recreate_collection"}:
@@ -230,11 +231,11 @@ def _recent_jobs(redis: RagRedis) -> list[dict[str, Any]]:
 def _redis_index_metrics(redis: RagRedis) -> dict[str, Any]:
     metrics = metrics_snapshot()
     try:
-        jobs_by_status = {str(_decode(key)): int(value) for key, value in redis.client.hgetall("rag:index:metrics:jobs_by_status").items()}
+        jobs_by_status = {str(_decode(key)): int(value) for key, value in redis.client.hgetall(RagRedis.index_metrics_jobs_by_status_key()).items()}
         metrics["index_jobs_by_status"] = jobs_by_status or metrics.get("index_jobs_by_status", {})
-        duration = redis.client.get("rag:index:metrics:duration_ms_sum")
-        chunks = redis.client.get("rag:index:metrics:chunks_indexed_total")
-        errors = redis.client.get("rag:index:metrics:errors_total")
+        duration = redis.client.get(RagRedis.index_metrics_duration_key())
+        chunks = redis.client.get(RagRedis.index_metrics_chunks_key())
+        errors = redis.client.get(RagRedis.index_metrics_errors_key())
         if duration is not None:
             metrics["indexing_duration_ms_sum"] = float(_decode(duration))
         if chunks is not None:
@@ -249,9 +250,9 @@ def _redis_index_metrics(redis: RagRedis) -> dict[str, Any]:
 def _recent_failed_jobs(redis: RagRedis) -> list[dict[str, Any]]:
     jobs: list[dict[str, Any]] = []
     try:
-        for raw_id in redis.client.lrange("rag:index:recent-failed-jobs", 0, RECENT_JOB_LIMIT - 1):
+        for raw_id in redis.client.lrange(RagRedis.recent_failed_jobs_key(), 0, RECENT_JOB_LIMIT - 1):
             job_id = str(_decode(raw_id))
-            payload = redis.get_json(RagRedis.index_job_key(job_id)) or redis.get_json(f"rag:index:job-summary:{job_id}") or {}
+            payload = redis.get_json(RagRedis.index_job_key(job_id)) or redis.get_json(RagRedis.index_job_summary_key(job_id)) or {}
             jobs.append(_normalize_job(RagRedis.index_job_key(job_id), payload, redis.client.ttl(RagRedis.index_job_key(job_id))))
     except Exception:
         return jobs
@@ -401,7 +402,7 @@ def retry_index_job(job_id: str, request: AdminManualActionRequest | None = None
     now = datetime.now(timezone.utc).isoformat()
     retry_payload = {k: v for k, v in payload.items() if k not in {"job_id", "status", "started_at", "finished_at", "duration_ms", "errors", "errors_count"}}
     retry_payload.update({"job_id": new_job_id, "status": "queued", "retry_of": job_id, "queued_at": now, "created_at": now, "updated_at": now})
-    redis.set_json(RagRedis.index_job_key(new_job_id), retry_payload, 24 * 60 * 60)
+    redis.set_json(RagRedis.index_job_key(new_job_id), retry_payload, INDEX_JOB_TTL_SECONDS)
     redis.enqueue_index_job({**retry_payload, "status": "queued"})
     _audit_admin_action(redis, "index_job.retry", job_id=job_id, retry_job_id=new_job_id, reason=request.reason if request else None)
     return {"job_id": new_job_id, "status": "queued", "retry_of": job_id}
@@ -416,7 +417,7 @@ def cancel_index_job(job_id: str, request: AdminManualActionRequest | None = Non
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Index job not found")
     now = datetime.now(timezone.utc).isoformat()
     payload.update({"status": "cancelled", "cancel_requested": True, "updated_at": now, "finished_at": now})
-    redis.set_json(key, payload, 24 * 60 * 60)
+    redis.set_json(key, payload, INDEX_JOB_TTL_SECONDS)
     _audit_admin_action(redis, "index_job.cancel", destructive=True, job_id=job_id, project_id=payload.get("project_id"), workspace_id=payload.get("workspace_id"), reason=request.reason if request else None)
     return {"job_id": job_id, "status": "cancelled"}
 
@@ -464,7 +465,7 @@ def logs(limit: int = Query(default=100, ge=1, le=1000)) -> list[dict[str, Any]]
     redis = get_redis()
     entries: list[dict[str, Any]] = []
     try:
-        for raw in redis.client.lrange("rag:admin:audit", 0, limit - 1):
+        for raw in redis.client.lrange(RagRedis.admin_audit_key(), 0, limit - 1):
             try:
                 payload = json.loads(_decode(raw))
             except Exception:

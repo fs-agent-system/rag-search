@@ -15,6 +15,12 @@ SEARCH_CACHE_TTL_SECONDS = 15 * 60
 CONTEXT_PACK_CACHE_TTL_SECONDS = 15 * 60
 INDEX_LOCK_TTL_SECONDS = 30 * 60
 RATE_LIMIT_TTL_SECONDS = 60
+INDEX_JOB_TTL_SECONDS = 24 * 60 * 60
+INDEX_JOB_SUMMARY_TTL_SECONDS = 24 * 60 * 60
+INDEX_METRICS_TTL_SECONDS = 7 * 24 * 60 * 60
+ADMIN_AUDIT_TTL_SECONDS = 7 * 24 * 60 * 60
+RECENT_FAILED_JOBS_TTL_SECONDS = 7 * 24 * 60 * 60
+FEEDBACK_TTL_SECONDS = 24 * 60 * 60
 
 INDEX_QUEUE_KEY = "rag:index:queue"
 
@@ -66,6 +72,34 @@ class RagRedis:
     @staticmethod
     def feedback_key(query_id: str) -> str:
         return f"rag:feedback:{query_id}"
+
+    @staticmethod
+    def index_job_summary_key(job_id: str) -> str:
+        return f"rag:index:job-summary:{job_id}"
+
+    @staticmethod
+    def admin_audit_key() -> str:
+        return "rag:admin:audit"
+
+    @staticmethod
+    def index_metrics_jobs_by_status_key() -> str:
+        return "rag:index:metrics:jobs_by_status"
+
+    @staticmethod
+    def index_metrics_duration_key() -> str:
+        return "rag:index:metrics:duration_ms_sum"
+
+    @staticmethod
+    def index_metrics_chunks_key() -> str:
+        return "rag:index:metrics:chunks_indexed_total"
+
+    @staticmethod
+    def index_metrics_errors_key() -> str:
+        return "rag:index:metrics:errors_total"
+
+    @staticmethod
+    def recent_failed_jobs_key() -> str:
+        return "rag:index:recent-failed-jobs"
 
     def get_json(self, key: str) -> Any | None:
         raw = self.client.get(key)

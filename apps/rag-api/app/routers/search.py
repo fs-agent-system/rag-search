@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from ..auth import require_api_key
 from ..context_pack import build_context_pack
 from ..metrics import record_cache_event, record_query
-from ..redis_client import CONTEXT_PACK_CACHE_TTL_SECONDS, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
+from ..redis_client import CONTEXT_PACK_CACHE_TTL_SECONDS, FEEDBACK_TTL_SECONDS, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
 from ..reranker import rerank
 from ..wiki_recall import recall_compiled_wiki
 from ..role_policy import assert_role_allowed, assert_source_types_allowed
@@ -107,5 +107,5 @@ def context_pack(request: ContextPackRequest) -> dict:
 def feedback(request: FeedbackRequest) -> dict:
     feedback_id = request.query_id or request.context_pack_id
     if feedback_id:
-        _cache_store(RagRedis.feedback_key(feedback_id), request.model_dump(), 24 * 60 * 60)
+        _cache_store(RagRedis.feedback_key(feedback_id), request.model_dump(), FEEDBACK_TTL_SECONDS)
     return {"status": "accepted", "query_id": request.query_id, "context_pack_id": request.context_pack_id}

@@ -43,9 +43,9 @@ def reindex_workspace(request: IndexWorkspaceRequest) -> dict:
     if not redis.acquire_index_lock(request.project_id, job_id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Indexing already running for project_id")
     job = {"job_id": job_id, **request.model_dump(), "force_recreate": True}
-    redis.set_json(RagRedis.index_job_key(job_id), {"status": "queued", "project_id": request.project_id, "admin": True}, 24 * 60 * 60)
+    redis.set_json(RagRedis.index_job_key(job_id), {"status": "queued", "project_id": request.project_id, "admin": True, "force_recreate": True}, 24 * 60 * 60)
     redis.enqueue_index_job(job)
-    return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id}
+    return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id, "force_recreate": True}
 
 
 router.include_router(admin_router)

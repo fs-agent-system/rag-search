@@ -4,10 +4,15 @@ MVP repository for a Hermes Agent RAG service using FastAPI, Qdrant, Redis, a Py
 
 ## Start
 
+Create a runtime environment file from the documented template before starting the containers:
+
 ```bash
 cp .env.example .env
+# Edit .env and replace RAG_API_KEY and RAG_ADMIN_TOKEN before exposing staging.
 docker compose up --build
 ```
+
+`.env.example` is only a template/reference for required variables. Docker Compose loads `.env` for `rag-api` and `rag-worker`, so do not rely on `.env.example` as a runtime secret source. Before exposing a staging deployment, set strong non-default values for `RAG_API_KEY` and `RAG_ADMIN_TOKEN` in `.env`.
 
 Services:
 

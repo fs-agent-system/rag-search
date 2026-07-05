@@ -17,12 +17,20 @@ export class RagApiClient {
   private readonly timeoutMs: number;
 
   constructor(options: RagApiClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? process.env.RAG_API_URL ?? 'http://localhost:9715').replace(/\/+$/, '');
+    this.baseUrl = (options.baseUrl ?? process.env.HERMES_BRAIN_API_URL ?? process.env.RAG_API_URL ?? 'http://hermes-brain-api:9715').replace(/\/+$/, '');
     this.apiKey = options.apiKey ?? process.env.RAG_API_KEY ?? 'change-me';
     this.timeoutMs = options.timeoutMs ?? Number(process.env.RAG_API_TIMEOUT_MS ?? 15000);
   }
 
+  async get<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return this.request<T>('GET', path, undefined, signal);
+  }
+
   async post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+    return this.request<T>('POST', path, body, signal);
+  }
+
+  private async request<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     const abortListener = () => controller.abort();
@@ -32,9 +40,9 @@ export class RagApiClient {
       signal?.addEventListener('abort', abortListener, { once: true });
 
       const response = await fetch(`${this.baseUrl}${path}`, {
-        method: 'POST',
+        method,
         headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
-        body: JSON.stringify(body),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: controller.signal
       });
 

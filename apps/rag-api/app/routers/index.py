@@ -17,11 +17,12 @@ def index_workspace(request: IndexWorkspaceRequest) -> dict:
     now = datetime.now(timezone.utc).isoformat()
     if not redis.acquire_index_lock(request.project_id, job_id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Indexing already running for project_id")
-    job = {"job_id": job_id, **request.model_dump(), "force_recreate": False, "queued_at": now}
+    payload = {**request.model_dump(), "mode": "incremental", "force_recreate": False}
+    job = {"job_id": job_id, **payload, "queued_at": now}
     redis.set_json(
         RagRedis.index_job_key(job_id),
-        {"job_id": job_id, **request.model_dump(), "status": "queued", "force_recreate": False, "queued_at": now, "created_at": now, "updated_at": now},
+        {"job_id": job_id, **payload, "status": "queued", "queued_at": now, "created_at": now, "updated_at": now},
         24 * 60 * 60,
     )
     redis.enqueue_index_job(job)
-    return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id, "force_recreate": False}
+    return {"job_id": job_id, "status": "queued", "project_id": request.project_id, "workspace_id": request.workspace_id, "mode": "incremental", "force_recreate": False}

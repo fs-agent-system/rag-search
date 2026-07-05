@@ -1,4 +1,21 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["hermes-brain"]
+    environment:
+      POSTGRES_DB: hermes_brain
+      POSTGRES_USER: hermes
+      POSTGRES_PASSWORD: hermes
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hermes -d hermes_brain"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   qdrant:
     image: qdrant/qdrant:v1.12.5
     ports:
@@ -51,10 +68,14 @@ services:
       HERMES_BRAIN_PATH: /workspace/hermes-brain
       HERMES_BRAIN_API_HOST: 0.0.0.0
       HERMES_BRAIN_API_PORT: 9715
+      DATABASE_URL: postgresql://hermes:hermes@postgres:5432/hermes_brain
     ports:
       - "9715:9715"
     volumes:
       - ./hermes-brain:/workspace/hermes-brain
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9715/health', timeout=3)"]
       interval: 10s
@@ -85,5 +106,6 @@ services:
         condition: service_healthy
 
 volumes:
+  postgres_data:
   qdrant_data:
   redis_data:

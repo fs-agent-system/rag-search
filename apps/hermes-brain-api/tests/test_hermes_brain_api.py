@@ -65,3 +65,17 @@ def test_propose_patch_creates_pending_proposal_not_page_rewrite(tmp_path, monke
     assert response.json()["status"] == "pending"
     assert page.read_text(encoding="utf-8") == "# Memory\noriginal"
     assert list((brain / "proposals").glob("*.json"))
+
+
+def test_postgresql_schema_keeps_wiki_body_out_of_metadata_tables():
+    schema = Path("apps/hermes-brain-api/sql/001_wiki_metadata.sql").read_text(encoding="utf-8")
+
+    assert "CREATE TABLE IF NOT EXISTS wiki_sources" in schema
+    assert "CREATE TABLE IF NOT EXISTS wiki_pages" in schema
+    assert "CREATE TABLE IF NOT EXISTS wiki_patch_proposals" in schema
+    assert "CREATE TABLE IF NOT EXISTS wiki_audit_events" in schema
+    assert "CREATE TABLE IF NOT EXISTS wiki_verification_records" in schema
+    wiki_pages_block = schema.split("CREATE TABLE IF NOT EXISTS wiki_pages", 1)[1].split(");", 1)[0]
+    assert "content_hash" in wiki_pages_block
+    assert "body" not in wiki_pages_block
+    assert "content TEXT" not in wiki_pages_block

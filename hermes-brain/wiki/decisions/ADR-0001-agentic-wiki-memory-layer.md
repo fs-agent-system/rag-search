@@ -1,6 +1,6 @@
 ---
 id: ADR-0001
-title: ADR-0001: Use Agentic Wiki as Hermes Memory Layer
+title: "ADR-0001: Use Agentic Wiki as Hermes Memory Layer"
 type: decision
 status: accepted
 owner: technical-lead

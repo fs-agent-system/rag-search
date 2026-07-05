@@ -21,6 +21,7 @@ from .source_policy import SourcePolicy
 _API_APP_PATH = Path(__file__).resolve().parents[3] / "apps" / "rag-api"
 if _API_APP_PATH.exists():
     sys.path.insert(0, str(_API_APP_PATH))
+from app.metrics import record_index_job
 from app.redis_client import RagRedis
 from app.translator import translate_vi_to_en
 
@@ -67,7 +68,8 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
     existing_report = rag_redis.get_json(RagRedis.index_job_key(job_id))
     if isinstance(existing_report, dict) and existing_report.get("cancel_requested"):
         report["status"] = "cancelled"
-        rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
+        _write_job_summary(rag_redis, report)
+        record_index_job(str(report.get("status") or "unknown"), duration_ms=float(report.get("duration_ms") or 0), chunks_indexed=int(report.get("chunks_indexed") or 0), errors_count=int(report.get("errors_count") or 0))
         rag_redis.release_index_lock(project_id, lock_owner)
         return report
     rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
@@ -143,9 +145,41 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
         report["updated_at"] = report["finished_at"]
         report["duration_ms"] = round((finished - started).total_seconds() * 1000, 2)
         report["errors_count"] = len(report.get("errors", []))
-        rag_redis.set_json(RagRedis.index_job_key(job_id), report, 86400)
+        _write_job_summary(rag_redis, report)
+        record_index_job(str(report.get("status") or "unknown"), duration_ms=float(report.get("duration_ms") or 0), chunks_indexed=int(report.get("chunks_indexed") or 0), errors_count=int(report.get("errors_count") or 0))
         rag_redis.release_index_lock(project_id, lock_owner)
 
+
+
+def _write_job_summary(redis: RagRedis, report: dict[str, Any]) -> None:
+    redis.set_json(RagRedis.index_job_key(str(report["job_id"])), report, 86400)
+    summary = {
+        "job_id": report.get("job_id"),
+        "project_id": report.get("project_id"),
+        "workspace_id": report.get("workspace_id"),
+        "status": report.get("status"),
+        "mode": report.get("mode"),
+        "files_scanned": report.get("files_scanned", 0),
+        "files_indexed": report.get("files_indexed", 0),
+        "chunks_indexed": report.get("chunks_indexed", 0),
+        "errors_count": report.get("errors_count", 0),
+        "duration_ms": report.get("duration_ms"),
+        "updated_at": report.get("updated_at"),
+        "finished_at": report.get("finished_at"),
+    }
+    redis.set_json(f"rag:index:job-summary:{report['job_id']}", summary, 86400)
+    try:
+        pipe = redis.client.pipeline()
+        pipe.hincrby("rag:index:metrics:jobs_by_status", str(report.get("status") or "unknown"), 1)
+        pipe.incrbyfloat("rag:index:metrics:duration_ms_sum", float(report.get("duration_ms") or 0))
+        pipe.incrby("rag:index:metrics:chunks_indexed_total", int(report.get("chunks_indexed") or 0))
+        pipe.incrby("rag:index:metrics:errors_total", int(report.get("errors_count") or 0))
+        if report.get("status") in {"failed", "partial"}:
+            pipe.lpush("rag:index:recent-failed-jobs", summary["job_id"])
+            pipe.ltrim("rag:index:recent-failed-jobs", 0, 9)
+        pipe.execute()
+    except Exception:
+        pass
 
 def main() -> None:
     redis_client = Redis.from_url(os.getenv("RAG_REDIS_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")))

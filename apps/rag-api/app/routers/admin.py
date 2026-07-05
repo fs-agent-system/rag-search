@@ -13,6 +13,7 @@ from qdrant_client.http import models as qm
 
 from ..auth import require_admin_token, require_api_key
 from ..config import settings
+from ..metrics import metrics_snapshot
 from ..redis_client import INDEX_QUEUE_KEY, SEARCH_CACHE_TTL_SECONDS, RagRedis, get_redis, stable_hash
 from ..role_policy import assert_role_allowed, assert_source_types_allowed, build_qdrant_filter, load_role_policy
 from ..reranker import rerank
@@ -226,6 +227,37 @@ def _recent_jobs(redis: RagRedis) -> list[dict[str, Any]]:
     return _index_jobs(redis, limit=RECENT_JOB_LIMIT)
 
 
+def _redis_index_metrics(redis: RagRedis) -> dict[str, Any]:
+    metrics = metrics_snapshot()
+    try:
+        jobs_by_status = {str(_decode(key)): int(value) for key, value in redis.client.hgetall("rag:index:metrics:jobs_by_status").items()}
+        metrics["index_jobs_by_status"] = jobs_by_status or metrics.get("index_jobs_by_status", {})
+        duration = redis.client.get("rag:index:metrics:duration_ms_sum")
+        chunks = redis.client.get("rag:index:metrics:chunks_indexed_total")
+        errors = redis.client.get("rag:index:metrics:errors_total")
+        if duration is not None:
+            metrics["indexing_duration_ms_sum"] = float(_decode(duration))
+        if chunks is not None:
+            metrics["chunks_indexed_total"] = int(_decode(chunks))
+        if errors is not None:
+            metrics["indexing_errors_total"] = int(_decode(errors))
+    except Exception:
+        pass
+    return metrics
+
+
+def _recent_failed_jobs(redis: RagRedis) -> list[dict[str, Any]]:
+    jobs: list[dict[str, Any]] = []
+    try:
+        for raw_id in redis.client.lrange("rag:index:recent-failed-jobs", 0, RECENT_JOB_LIMIT - 1):
+            job_id = str(_decode(raw_id))
+            payload = redis.get_json(RagRedis.index_job_key(job_id)) or redis.get_json(f"rag:index:job-summary:{job_id}") or {}
+            jobs.append(_normalize_job(RagRedis.index_job_key(job_id), payload, redis.client.ttl(RagRedis.index_job_key(job_id))))
+    except Exception:
+        return jobs
+    return jobs
+
+
 def _qdrant_count(client: QdrantClient) -> int | None:
     try:
         result = client.count(collection_name=settings.qdrant_collection, exact=False)
@@ -272,6 +304,8 @@ def dashboard() -> AdminDashboardResponse:
         recent_jobs=_recent_jobs(redis),
         health={"redis": _redis_health(redis), "qdrant": _qdrant_health(qdrant)},
         vector_count=_qdrant_count(qdrant),
+        metrics=_redis_index_metrics(redis),
+        recent_failed_jobs=_recent_failed_jobs(redis),
     )
 
 

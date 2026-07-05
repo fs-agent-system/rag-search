@@ -5,6 +5,10 @@ function statusBadge(status?: string | null) {
   return <span className="badge">{status ?? "unknown"}</span>;
 }
 
+function metricValue(dashboard: AdminDashboardResponse, key: string) {
+  return dashboard.metrics?.[key];
+}
+
 function formatValue(value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "object") return JSON.stringify(value);
@@ -41,9 +45,29 @@ export default async function Dashboard() {
           <p>{ready.ok ? ready.data.roles.join(", ") : "—"}</p>
         </section>
         <section className="card">
+          <h2>Requests</h2>
+          <p className="metric">{dashboard.ok ? formatValue(metricValue(dashboard.data, "requests_total")) : "—"}</p>
+          <p className="muted">Tổng HTTP requests từ rag-api.</p>
+        </section>
+        <section className="card">
+          <h2>Searches</h2>
+          <p className="metric">{dashboard.ok ? formatValue(metricValue(dashboard.data, "searches_total")) : "—"}</p>
+          <p className="muted">RAG search calls theo API metrics.</p>
+        </section>
+        <section className="card">
+          <h2>Errors</h2>
+          <p className="metric">{dashboard.ok ? formatValue(metricValue(dashboard.data, "errors_total")) : "—"}</p>
+          <p className="muted">Search errors và indexing errors: {dashboard.ok ? formatValue(metricValue(dashboard.data, "indexing_errors_total")) : "—"}</p>
+        </section>
+        <section className="card">
           <h2>Redis Index Queue</h2>
           <p className="metric">{dashboard.ok ? formatValue(dashboard.data.queue_length) : "—"}</p>
           <p className="muted">Key: rag:index:queue</p>
+        </section>
+        <section className="card">
+          <h2>Chunks Indexed</h2>
+          <p className="metric">{dashboard.ok ? formatValue(metricValue(dashboard.data, "chunks_indexed_total")) : "—"}</p>
+          <p className="muted">Tổng chunks từ worker job summaries.</p>
         </section>
         <section className="card">
           <h2>Active Index Locks</h2>
@@ -79,6 +103,24 @@ export default async function Dashboard() {
             </tbody>
           </table>
         ) : <p className="muted">Chưa có job gần đây trong Redis.</p>}
+      </section>
+      <section className="card">
+        <h2>Recent Failed Jobs</h2>
+        {dashboard.ok && dashboard.data.recent_failed_jobs.length > 0 ? (
+          <table>
+            <thead><tr><th>Job</th><th>Project</th><th>Status</th><th>Errors</th></tr></thead>
+            <tbody>
+              {dashboard.data.recent_failed_jobs.map((job) => (
+                <tr key={job.key ?? job.job_id}>
+                  <td>{job.job_id}</td>
+                  <td>{formatValue(job.project_id)}</td>
+                  <td>{statusBadge(job.status)}</td>
+                  <td className="muted">{formatValue(job.errors_count)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p className="muted">Chưa có failed/partial job gần đây.</p>}
       </section>
     </>
   );

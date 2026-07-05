@@ -32,6 +32,8 @@ export type AdminDashboardResponse = {
   recent_jobs: AdminIndexJobSummary[];
   health: Record<string, { status: string; error?: string | null } & Record<string, unknown>>;
   vector_count: number | null;
+  metrics: Record<string, unknown>;
+  recent_failed_jobs: AdminIndexJobSummary[];
 };
 
 export type AdminQueryInspectRequest = {

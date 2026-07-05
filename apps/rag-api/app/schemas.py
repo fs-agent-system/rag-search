@@ -87,6 +87,8 @@ class AdminDashboardResponse(BaseModel):
     recent_jobs: list[AdminIndexJobSummary] = Field(default_factory=list)
     health: dict[str, AdminServiceHealth] = Field(default_factory=dict)
     vector_count: int | None = None
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    recent_failed_jobs: list[AdminIndexJobSummary] = Field(default_factory=list)
 
 
 class AdminQueryInspectRequest(SearchRequest):

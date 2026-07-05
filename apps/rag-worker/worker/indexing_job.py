@@ -37,7 +37,12 @@ def process_job(job: dict[str, Any], *, redis_client: Redis | None = None, qdran
     redis_client = redis_client or Redis.from_url(os.getenv("RAG_REDIS_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")))
     rag_redis = RagRedis(redis_client)
 
-    if not rag_redis.acquire_index_lock(project_id, lock_owner):
+    existing_owner = redis_client.get(RagRedis.index_lock_key(project_id))
+    if isinstance(existing_owner, bytes):
+        existing_owner = existing_owner.decode("utf-8")
+    if existing_owner == job_id:
+        redis_client.set(RagRedis.index_lock_key(project_id), lock_owner, ex=30 * 60)
+    elif not rag_redis.acquire_index_lock(project_id, lock_owner):
         return {"project_id": project_id, "status": "locked"}
 
     report: dict[str, Any] = {"project_id": project_id, "workspace": str(workspace), "status": "running", "files_scanned": 0, "files_indexed": 0, "files_skipped_secret": 0, "chunks_indexed": 0, "errors": []}

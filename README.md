@@ -92,3 +92,12 @@ RUN_RAG_INTEGRATION=1 PYTHONPATH=apps/rag-api:apps/rag-worker pytest -m integrat
 ```
 
 The integration suite indexes a temporary sample workspace, searches it as `technical-lead`, `account-manager`, `devops`, and `designer`, and fails with explicit role/source/security messages when forbidden content is returned or secret files are indexed.
+
+## Production hardening
+
+- API logs are structured JSON and redact credential-shaped fields. Query audit logs record `query_hash` only, never the raw query.
+- Prometheus-compatible process metrics are exposed at `GET /metrics`.
+- Redis-backed rate limiting is enabled for authenticated API calls (`RAG_RATE_LIMIT_PER_MINUTE`).
+- Destructive admin operations require both `Authorization: Bearer $RAG_API_KEY` and `X-Admin-Token: $RAG_ADMIN_TOKEN`.
+- Docker Compose mounts the workspace read-only (`./:/workspace:ro`) and config read-only (`./config:/config:ro`).
+- Qdrant backup and restore notes are documented in [docs/QDRANT_BACKUP_RESTORE.md](docs/QDRANT_BACKUP_RESTORE.md).

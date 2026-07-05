@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     app_name: str = "hermes-rag-api"
     app_version: str = "0.1.0"
     api_key: str = Field(default="change-me", repr=False)
+    admin_token: str = Field(default="change-me-admin", repr=False)
+    rate_limit_per_minute: int = 60
     qdrant_url: str = "http://qdrant:6333"
     redis_url: str = Field(default="redis://redis:6379/0", repr=False)
     qdrant_collection: str = "hermes_rag_chunks"
@@ -36,6 +38,13 @@ class Settings(BaseSettings):
     def non_empty_api_key(cls, value: str) -> str:
         if not value:
             raise ValueError("RAG_API_KEY must not be empty")
+        return value
+
+    @field_validator("admin_token")
+    @classmethod
+    def non_empty_admin_token(cls, value: str) -> str:
+        if not value:
+            raise ValueError("RAG_ADMIN_TOKEN must not be empty")
         return value
 
 

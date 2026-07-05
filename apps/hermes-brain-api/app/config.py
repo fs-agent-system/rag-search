@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     hermes_brain_path: Path = Field(default_factory=lambda: _REPO_ROOT / "hermes-brain", alias="HERMES_BRAIN_PATH")
     qdrant_enabled: bool = Field(default=False, alias="QDRANT_ENABLED")
     secret_scan_enabled: bool = Field(default=True, alias="HERMES_BRAIN_SECRET_SCAN_ENABLED")
+    database_url: str | None = Field(default=None, alias="DATABASE_URL")
+    init_db_on_startup: bool = Field(default=True, alias="HERMES_BRAIN_INIT_DB_ON_STARTUP")
 
 
 @lru_cache

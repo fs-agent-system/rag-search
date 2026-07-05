@@ -1,12 +1,28 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 
 from .config import settings
+from .metadata_store import init_schema, record_verification
 from .schemas import *
-from .wiki_store import append_raw_source, create_patch_proposal, get_page, score_pages, summarize
+from .wiki_store import append_raw_source, create_patch_proposal, get_page, list_compiled_pages, score_pages, summarize, sync_page_metadata
+
+
+def _sync_metadata_on_startup() -> None:
+    if settings.init_db_on_startup:
+        init_schema()
+        for page in list_compiled_pages():
+            sync_page_metadata(page)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    _sync_metadata_on_startup()
+    yield
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Hermes Brain API", version=settings.app_version)
+    app = FastAPI(title="Hermes Brain API", version=settings.app_version, lifespan=lifespan)
 
     @app.get("/health")
     def health() -> dict:
@@ -55,7 +71,9 @@ def create_app() -> FastAPI:
     @app.post("/wiki/verify-claim", response_model=VerifyClaimResponse)
     def verify_claim(request: VerifyClaimRequest) -> VerifyClaimResponse:
         pages = score_pages(request.claim, request.max_pages)
-        return VerifyClaimResponse(verdict="supported" if pages else "insufficient_evidence", pages=[summarize(page) for page in pages], warnings=["compiled wiki evidence checked before verification fallback"])
+        verdict = "supported" if pages else "insufficient_evidence"
+        record_verification("system", request.claim, verdict, pages[0].confidence if pages else "unknown", pages[0].page_id if pages else None)
+        return VerifyClaimResponse(verdict=verdict, pages=[summarize(page) for page in pages], warnings=["compiled wiki evidence checked before verification fallback"])
 
     return app
 

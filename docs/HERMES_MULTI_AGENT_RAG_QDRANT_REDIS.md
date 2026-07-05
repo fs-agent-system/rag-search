@@ -292,10 +292,17 @@ hermes-rag-system/
 │   └── DEPLOYMENT.md
 │
 └── scripts/
-    ├── index-workspace.sh
-    ├── search.sh
-    └── reset-qdrant.sh
+    ├── wiki-recall.sh
+    ├── wiki-search.sh
+    ├── wiki-ingest-source.sh
+    ├── wiki-lint.sh
+    ├── wiki-verify-claim.sh
+    ├── legacy-rag-index-workspace.sh
+    ├── legacy-rag-search.sh
+    └── legacy-rag-reset-qdrant.sh
 ```
+
+> Hermes Brain workflows should use the `wiki-*` scripts first. The `legacy-rag-*` scripts are compatibility wrappers that print deprecation warnings before calling old RAG/Qdrant endpoints.
 
 ---
 

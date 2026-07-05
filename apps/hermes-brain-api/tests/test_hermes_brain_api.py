@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.main import create_app
 
+API_HEADERS = {"authorization": "Bearer change-me"}
+ADMIN_HEADERS = {**API_HEADERS, "x-admin-token": "change-me-admin"}
+
 
 def test_health_reports_hermes_brain_api():
     client = TestClient(create_app())
@@ -25,7 +28,7 @@ def test_recall_reads_compiled_wiki_before_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "hermes_brain_path", brain)
     client = TestClient(create_app())
 
-    response = client.post("/wiki/recall", json={"query": "compiled wiki memory", "max_pages": 1})
+    response = client.post("/wiki/recall", headers=API_HEADERS, json={"query": "compiled wiki memory", "max_pages": 1})
 
     assert response.status_code == 200
     body = response.json()
@@ -34,14 +37,49 @@ def test_recall_reads_compiled_wiki_before_fallback(tmp_path, monkeypatch):
     assert "compiled wiki pages were read first" in body["warnings"][0]
 
 
+def test_read_endpoints_require_api_key(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    wiki = brain / "wiki" / "architecture"
+    wiki.mkdir(parents=True)
+    (wiki / "memory-layer.md").write_text("---\nid: architecture-memory-layer\ntitle: Memory Layer\nconfidence: high\nlast_verified: 2026-07-05\n---\n# Memory", encoding="utf-8")
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    assert client.post("/wiki/recall", json={"query": "memory"}).status_code == 401
+    assert client.post("/wiki/search", json={"query": "memory"}).status_code == 401
+    assert client.get("/wiki/page/architecture-memory-layer").status_code == 401
+    assert client.post("/wiki/verify-claim", json={"claim": "memory"}).status_code == 401
+
+    assert client.post("/wiki/search", headers=API_HEADERS, json={"query": "memory"}).status_code == 200
+    assert client.get("/wiki/page/architecture-memory-layer", headers=API_HEADERS).status_code == 200
+
+
+def test_admin_endpoints_require_api_key_and_admin_token(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    (brain / "wiki").mkdir(parents=True)
+    (brain / "lint").mkdir(parents=True)
+    (brain / "lint" / "rules.yaml").write_text(Path("hermes-brain/lint/rules.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+    ingest_payload = {"source_path": "raw/docs/auth.md", "source_type": "markdown_doc", "actor_role": "admin", "compile_mode": "append_only", "content": "safe source"}
+
+    assert client.post("/sources/ingest", json=ingest_payload).status_code == 401
+    assert client.post("/sources/ingest", headers=API_HEADERS, json=ingest_payload).status_code == 403
+    assert client.post("/wiki/propose-patch", headers=API_HEADERS, json={"page_id": "missing", "actor_role": "admin", "reason": "test", "patch": "@@"}).status_code == 403
+    assert client.post("/wiki/lint", headers=API_HEADERS, json={}).status_code == 403
+
+    assert client.post("/sources/ingest", headers=ADMIN_HEADERS, json=ingest_payload).status_code == 200
+    assert client.post("/wiki/lint", headers=ADMIN_HEADERS, json={}).status_code == 200
+
+
 def test_sources_ingest_appends_raw_jsonl(tmp_path, monkeypatch):
     brain = tmp_path / "hermes-brain"
     monkeypatch.setattr(settings, "hermes_brain_path", brain)
     client = TestClient(create_app())
     payload = {"source_path": "raw/docs/hermes-rag-plan.md", "source_type": "markdown_doc", "actor_role": "project-coordinator", "compile_mode": "update_related_pages", "content": "safe source"}
 
-    first = client.post("/sources/ingest", json=payload)
-    second = client.post("/sources/ingest", json=payload)
+    first = client.post("/sources/ingest", headers=ADMIN_HEADERS, json=payload)
+    second = client.post("/sources/ingest", headers=ADMIN_HEADERS, json=payload)
 
     assert first.status_code == 200
     assert second.status_code == 200
@@ -59,7 +97,7 @@ def test_propose_patch_creates_pending_proposal_not_page_rewrite(tmp_path, monke
     monkeypatch.setattr(settings, "hermes_brain_path", brain)
     client = TestClient(create_app())
 
-    response = client.post("/wiki/propose-patch", json={"page_id": "memory-layer", "actor_role": "developer-backend", "reason": "review", "patch": "@@ patch @@"})
+    response = client.post("/wiki/propose-patch", headers=ADMIN_HEADERS, json={"page_id": "memory-layer", "actor_role": "developer-backend", "reason": "review", "patch": "@@ patch @@"})
 
     assert response.status_code == 200
     assert response.json()["status"] == "pending"
@@ -94,7 +132,7 @@ def test_wiki_lint_reports_frontmatter_links_secrets_and_writes_report(tmp_path,
     monkeypatch.setattr(settings, "hermes_brain_path", brain)
     client = TestClient(create_app())
 
-    response = client.post("/wiki/lint", json={})
+    response = client.post("/wiki/lint", headers=ADMIN_HEADERS, json={})
 
     assert response.status_code == 200
     body = response.json()
@@ -121,8 +159,8 @@ def test_wiki_lint_accepts_valid_page_and_verify_claim_needs_high_confidence(tmp
     monkeypatch.setattr(settings, "hermes_brain_path", brain)
     client = TestClient(create_app())
 
-    lint_response = client.post("/wiki/lint", json={"page_id": "architecture-memory-layer"})
-    verify_response = client.post("/wiki/verify-claim", json={"claim": "compiled wiki evidence", "max_pages": 1})
+    lint_response = client.post("/wiki/lint", headers=ADMIN_HEADERS, json={"page_id": "architecture-memory-layer"})
+    verify_response = client.post("/wiki/verify-claim", headers=API_HEADERS, json={"claim": "compiled wiki evidence", "max_pages": 1})
 
     assert lint_response.status_code == 200
     assert lint_response.json()["status"] == "ok"

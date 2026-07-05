@@ -85,6 +85,19 @@ curl -s http://localhost:9715/v1/admin/integrations \
 
 `count` and `queue_length` may be `null` when the corresponding backend is unavailable. A missing or unresolved config file is returned as `null`.
 
+
+## Wiki-first shell scripts
+
+Hermes Brain users should call the helper scripts under `scripts/` for wiki-first workflows:
+
+- `scripts/wiki-recall.sh` -> `POST /wiki/recall`
+- `scripts/wiki-search.sh` -> `POST /wiki/search`
+- `scripts/wiki-ingest-source.sh` -> `POST /sources/ingest`
+- `scripts/wiki-lint.sh` -> `POST /wiki/lint`
+- `scripts/wiki-verify-claim.sh` -> `POST /wiki/verify-claim`
+
+Set `HERMES_BRAIN_API_URL` to point them at a non-local Hermes Brain API. The old shell helpers now use the `legacy-rag-` prefix and print deprecation warnings before calling compatibility endpoints.
+
 ## Hermes Brain MCP tools
 
 The MCP bridge now targets `http://hermes-brain-api:9715` by default through `HERMES_BRAIN_API_URL` and exposes the required wiki-first tools from `HERMES_AGENTIC_WIKI_IMPLEMENTATION_PLAN.md` section 12:

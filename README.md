@@ -133,6 +133,30 @@ curl -X POST http://localhost:9715/wiki/verify-claim \
   }'
 ```
 
+
+## Wiki-first helper scripts
+
+Use the `scripts/wiki-*.sh` helpers for Hermes Brain workflows before reaching for any legacy RAG script. They target `HERMES_BRAIN_API_URL` when set and otherwise fall back to `RAG_API_URL` or `http://localhost:9715`.
+
+```bash
+# Recall answer context from compiled Markdown wiki pages.
+scripts/wiki-recall.sh "How does Hermes Brain store durable knowledge?"
+
+# Search compiled wiki page summaries without constructing a full recall context.
+scripts/wiki-search.sh "Qdrant secondary Redis runtime PostgreSQL audit"
+
+# Append raw source material for later wiki compilation.
+scripts/wiki-ingest-source.sh raw/docs/hermes-brain-note.md "Source material to compile into durable wiki knowledge."
+
+# Run wiki lint for all pages, or pass a page_id as the first argument.
+scripts/wiki-lint.sh
+
+# Verify a claim against compiled wiki evidence.
+scripts/wiki-verify-claim.sh "Hermes Brain treats Markdown wiki pages as the source of truth."
+```
+
+Legacy scripts have been renamed with the `legacy-rag-` prefix (`legacy-rag-search.sh`, `legacy-rag-index-workspace.sh`, and `legacy-rag-reset-qdrant.sh`) and print a deprecation warning before calling old `/v1/*` or Qdrant endpoints. New Hermes users should prefer the wiki-first scripts above.
+
 ## Validate local configuration
 
 ```bash

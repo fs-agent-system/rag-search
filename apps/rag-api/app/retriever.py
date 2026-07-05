@@ -31,7 +31,7 @@ _PATH_BOOST_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...], str, float], ..
 
 class RetrieverProvider(ABC):
     @abstractmethod
-    def search_chunks(self, request: Any, policy: dict, query_text: str | None = None) -> list[dict]:
+    def search_pages(self, request: Any, policy: dict, query_text: str | None = None) -> list[dict]:
         raise NotImplementedError
 
 
@@ -45,7 +45,7 @@ class QdrantRetriever(RetrieverProvider):
             self._client = QdrantClient(url=settings.qdrant_url, timeout=settings.request_timeout_seconds)
         return self._client
 
-    def search_chunks(self, request: Any, policy: dict, query_text: str | None = None) -> list[dict]:
+    def search_pages(self, request: Any, policy: dict, query_text: str | None = None) -> list[dict]:
         query = query_text or getattr(request, "query", None) or getattr(request, "task", "")
         expanded_query = expand_query(query)
         vector = embed_text(expanded_query)
@@ -72,7 +72,7 @@ class QdrantRetriever(RetrieverProvider):
             # MVP should stay available when Qdrant is not bootstrapped yet; health exposes connectivity.
             return []
 
-        return _deduplicate_chunks(_merge_results(dense_results, sparse_results))[: request.top_k]
+        return _deduplicate_pages(_merge_results(dense_results, sparse_results))[: request.top_k]
 
     def _keyword_search(self, request: Any, query_filter: Any, query: str, expanded_query: str) -> list[dict]:
         try:
@@ -104,19 +104,19 @@ class QdrantRetriever(RetrieverProvider):
         path = payload.get("path", "")
         boost, labels = _path_boost(query, expanded_query, path)
         result = {
-            "id": str(point.id),
+            "id": str(payload.get("page_id") or point.id),
             "path": path,
-            "chunk_index": payload.get("chunk_index", 0),
+            "chunk_index": 0,
             "score": base_score + boost,
-            "source_type": payload.get("source_type"),
+            "source_type": payload.get("source_type") or "compiled_wiki_page",
             "security_level": payload.get("security_level"),
             "metadata": {k: v for k, v in payload.items() if k not in {"text", "original_text", "translated_text", "chunk_text_original", "chunk_text_en"}},
-            "score_explanation": {"base_score": base_score, "retrieval_channel": channel, "path_boost": boost, "path_boost_labels": labels, "expanded_query": expanded_query},
+            "score_explanation": {"base_score": base_score, "retrieval_channel": channel, "path_boost": boost, "path_boost_labels": labels, "expanded_query": expanded_query, "source_of_truth": "compiled_wiki", "primary_unit": "wiki_page_section"},
         }
         if getattr(request, "include_original_text", True):
-            result["original_text"] = payload.get("chunk_text_original") or payload.get("original_text")
+            result["original_text"] = payload.get("original_text")
         if getattr(request, "include_translated_text", True):
-            result["translated_text"] = payload.get("chunk_text_en") or payload.get("translated_text") or payload.get("normalized_text_en")
+            result["translated_text"] = payload.get("translated_text")
         result["text"] = result.get("translated_text") or result.get("original_text") or payload.get("text")
         return result
 
@@ -124,8 +124,13 @@ class QdrantRetriever(RetrieverProvider):
 retriever_provider: RetrieverProvider = QdrantRetriever()
 
 
+def search_pages(request: Any, policy: dict, query_text: str | None = None) -> list[dict]:
+    return retriever_provider.search_pages(request, policy, query_text=query_text)
+
+
 def search_chunks(request: Any, policy: dict, query_text: str | None = None) -> list[dict]:
-    return retriever_provider.search_chunks(request, policy, query_text=query_text)
+    # Backward-compatible API name; Qdrant now stores compiled wiki page summaries/sections, not raw chunks.
+    return search_pages(request, policy, query_text=query_text)
 
 
 def expand_query(query: str) -> str:
@@ -143,7 +148,7 @@ def _merge_results(*groups: list[dict]) -> list[dict]:
     for group in groups:
         for result in group:
             metadata = result.get("metadata") or {}
-            key = str(metadata.get("chunk_id") or result.get("id") or f"{result.get('path', '')}:{result.get('chunk_index', 0)}")
+            key = str(metadata.get("page_id") or metadata.get("chunk_id") or f"{result.get('path', '')}:{metadata.get('section', result.get('chunk_index', 0))}")
             current = merged.get(key)
             if current is None or result.get("score", 0) > current.get("score", 0):
                 if current:
@@ -155,17 +160,21 @@ def _merge_results(*groups: list[dict]) -> list[dict]:
     return sorted(merged.values(), key=lambda item: item.get("score", 0), reverse=True)
 
 
-def _deduplicate_chunks(results: list[dict]) -> list[dict]:
+def _deduplicate_pages(results: list[dict]) -> list[dict]:
     seen: set[str] = set()
     deduped: list[dict] = []
     for result in results:
         metadata = result.get("metadata") or {}
-        key = str((result.get("path", ""), metadata.get("content_hash") or metadata.get("chunk_id") or result.get("chunk_index", 0)))
+        key = str((metadata.get("page_id") or result.get("path", ""), metadata.get("section") or metadata.get("content_hash") or metadata.get("chunk_id") or result.get("chunk_index", 0)))
         if key in seen:
             continue
         seen.add(key)
         deduped.append(result)
     return deduped
+
+
+def _deduplicate_chunks(results: list[dict]) -> list[dict]:
+    return _deduplicate_pages(results)
 
 
 def _path_boost(query: str, expanded_query: str, path: str) -> tuple[float, list[str]]:

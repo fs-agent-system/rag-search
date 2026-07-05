@@ -10,13 +10,13 @@ def build_context_pack(request, results: list[dict], task_en: str, workflow: dic
     seen: set[str] = set()
     for result in results:
         metadata = result.get("metadata") or {}
-        dedup_key = str((result.get("path", ""), metadata.get("content_hash") or metadata.get("chunk_id") or result.get("chunk_index", 0)))
+        dedup_key = str((metadata.get("page_id") or result.get("path", ""), metadata.get("section") or "summary"))
         if dedup_key in seen:
             continue
         seen.add(dedup_key)
         text = result.get("translated_text") or result.get("original_text") or result.get("text") or ""
         source_kind = result.get("source_type", "unknown")
-        locator = result.get("path", "") if source_kind == "compiled_wiki_page" else f"{result.get('path', '')}#chunk-{result.get('chunk_index', 0)}"
+        locator = result.get("path", "")
         header = f"[source: {locator} score={result.get('score', 0):.4f} type={source_kind}]"
         block = f"{header}\n{text}".strip()
         if used_chars + len(block) > max_chars:

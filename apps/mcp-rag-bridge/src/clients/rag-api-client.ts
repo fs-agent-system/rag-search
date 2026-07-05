@@ -33,7 +33,7 @@ export class RagApiClient {
 
       const response = await fetch(`${this.baseUrl}${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
         body: JSON.stringify(body),
         signal: controller.signal
       });

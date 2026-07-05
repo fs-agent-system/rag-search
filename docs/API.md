@@ -2,7 +2,7 @@
 
 Base URL: `http://localhost:9715`.
 
-Protected endpoints require `x-api-key` matching `RAG_API_KEY`.
+Protected endpoints require `Authorization: Bearer <RAG_API_KEY>`.
 
 ## GET /v1/health
 

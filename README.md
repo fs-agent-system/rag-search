@@ -28,7 +28,7 @@ Expected MVP response includes `status: ok`, `service: hermes-rag-api`, Qdrant/R
 ```bash
 curl -X POST http://localhost:9715/v1/index/workspace \
   -H 'content-type: application/json' \
-  -H "x-api-key: ${RAG_API_KEY:-change-me}" \
+  -H "Authorization: Bearer ${RAG_API_KEY:-change-me}" \
   -d '{
     "project_id": "claw3d-hermes",
     "workspace_id": "main-workspace",
@@ -47,7 +47,7 @@ The worker mounts the same `/config` and read-only `/workspace` paths as the API
 ```bash
 curl -X POST http://localhost:9715/v1/rag/search \
   -H 'content-type: application/json' \
-  -H "x-api-key: ${RAG_API_KEY:-change-me}" \
+  -H "Authorization: Bearer ${RAG_API_KEY:-change-me}" \
   -d '{
     "project_id": "claw3d-hermes",
     "workspace_id": "main-workspace",

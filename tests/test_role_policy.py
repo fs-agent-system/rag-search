@@ -6,7 +6,7 @@ pytestmark = pytest.mark.legacy_rag
 
 from fastapi import HTTPException
 
-from app.role_policy import (
+from rag_api.role_policy import (
     allowed_source_types_for_policy,
     assert_role_allowed,
     build_qdrant_filter,

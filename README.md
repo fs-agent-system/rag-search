@@ -186,7 +186,7 @@ PYTHONPATH=apps/hermes-brain-api pytest apps/hermes-brain-api/tests
 
 ## Legacy / compatibility mode
 
-The original Hermes Multi-Agent RAG API is still available for compatibility while Hermes Brain becomes the primary workflow. In this mode, FastAPI indexes workspace documents into Qdrant, uses Redis for worker/runtime coordination, and exposes the existing `/v1/*` RAG endpoints.
+The original Hermes Multi-Agent RAG API is still available for compatibility while Hermes Brain becomes the primary workflow. In this mode, FastAPI indexes workspace documents into Qdrant, uses Redis for RAG worker runtime coordination, and exposes the existing `/v1/*` RAG endpoints.
 
 Start the legacy RAG stack without the Hermes Brain profile:
 

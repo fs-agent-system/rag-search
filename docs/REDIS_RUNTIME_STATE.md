@@ -26,4 +26,4 @@ Redis is runtime state only. Durable long-term memory belongs in compiled wiki p
 - Do not store long-term memory, reusable decisions, wiki content, or source-derived knowledge in Redis.
 - Store reusable knowledge as compiled wiki pages and index metadata with page/source identifiers.
 - Keep Redis for ingest queues, lint/index queues, write/index locks, temporary recall caches, and short-lived recent context.
-- New cache, runtime status, audit-tail, and metrics keys must define TTL constants in `app.redis_client` before use.
+- New cache, runtime status, audit-tail, and metrics keys must define TTL constants in `rag_api.redis_client` before use.

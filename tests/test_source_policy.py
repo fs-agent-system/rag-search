@@ -4,8 +4,8 @@ pytestmark = pytest.mark.legacy_rag
 
 from pathlib import Path
 
-from worker.scanner import scan_workspace_with_metadata
-from worker.source_policy import SourcePolicy
+from rag_worker.scanner import scan_workspace_with_metadata
+from rag_worker.source_policy import SourcePolicy
 
 
 ROOT = Path(__file__).resolve().parents[1]

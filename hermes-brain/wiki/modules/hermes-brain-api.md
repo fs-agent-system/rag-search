@@ -7,8 +7,8 @@ owner: developer-backend
 project: hermes-agent-workflow
 source_refs:
   - README.md
-  - apps/hermes-brain-api/app/main.py
-  - apps/hermes-brain-api/app/wiki_store.py
+  - apps/hermes-brain-api/hermes_brain_api/main.py
+  - apps/hermes-brain-api/hermes_brain_api/wiki_store.py
 related_pages:
   - "[[architecture/memory-layer]]"
   - "[[decisions/ADR-0001-agentic-wiki-memory-layer]]"

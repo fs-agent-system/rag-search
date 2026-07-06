@@ -237,7 +237,7 @@ hermes-rag-system/
 │   ├── rag-api/
 │   │   ├── Dockerfile
 │   │   ├── requirements.txt
-│   │   └── app/
+│   │   └── rag_api/
 │   │       ├── main.py
 │   │       ├── config.py
 │   │       ├── auth.py
@@ -258,7 +258,7 @@ hermes-rag-system/
 │   ├── rag-worker/
 │   │   ├── Dockerfile
 │   │   ├── requirements.txt
-│   │   └── worker/
+│   │   └── rag_worker/
 │   │       ├── scanner.py
 │   │       ├── chunker.py
 │   │       ├── secret_scanner.py

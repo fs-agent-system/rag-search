@@ -16,8 +16,8 @@ for module_name in list(sys.modules):
 
 from fastapi.testclient import TestClient
 
-from app.config import settings
-from app.main import create_app
+from hermes_brain_api.config import settings
+from hermes_brain_api.main import create_app
 
 API_HEADERS = {"authorization": "Bearer change-me"}
 ADMIN_HEADERS = {**API_HEADERS, "x-admin-token": "change-me-admin"}

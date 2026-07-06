@@ -1,4 +1,4 @@
-# RAG Decommission Checklist
+# Legacy RAG Decommission Checklist
 
 Tài liệu này là checklist vận hành để dừng dần legacy RAG và chuyển Hermes sang Hermes Brain. Mỗi mục nên có owner, ngày hoàn tất, bằng chứng kiểm tra, và quyết định rollback/cutover được ghi lại trước khi xoá runtime cũ.
 

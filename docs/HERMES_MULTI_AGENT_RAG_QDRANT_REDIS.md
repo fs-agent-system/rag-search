@@ -1,4 +1,6 @@
-# HERMES MULTI-AGENT RAG SYSTEM
+# Legacy Hermes Multi-Agent RAG System
+
+> **Legacy:** This document describes the older Qdrant/Redis RAG compatibility design. Hermes Brain is now the primary memory workflow; use this document only for compatibility or migration context.
 
 > Tài liệu triển khai hệ thống RAG cho Hermes Agent với nhiều role, sử dụng **Qdrant + Redis**, có lớp chuyển đổi văn bản **tiếng Việt → tiếng Anh** để tối ưu truy xuất tri thức và hỗ trợ Codex tiếp tục lập kế hoạch phát triển.
 

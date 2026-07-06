@@ -1,4 +1,6 @@
-# Qdrant volume backup and restore notes
+# Legacy Qdrant volume backup and restore notes
+
+> **Legacy:** These procedures apply to the Qdrant index volume used by the legacy RAG compatibility stack. Hermes Brain Markdown wiki remains the durable source of truth.
 
 The `qdrant_data` Docker volume is the durable store for the RAG index. Restarting `rag-api` or `rag-worker` does not rebuild or delete this volume; Qdrant keeps indexed points under `/qdrant/storage`.
 

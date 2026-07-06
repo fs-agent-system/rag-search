@@ -19,11 +19,10 @@ export class HermesBrainApiClient {
   private readonly timeoutMs: number;
 
   constructor(options: HermesBrainApiClientOptions = {}) {
-    // Deprecated migration fallbacks: prefer HERMES_BRAIN_API_* over legacy RAG_API_* variables.
-    this.baseUrl = (options.baseUrl ?? process.env.HERMES_BRAIN_API_URL ?? process.env.RAG_API_URL ?? 'http://hermes-brain-api:9715').replace(/\/+$/, '');
-    this.apiKey = options.apiKey ?? process.env.HERMES_BRAIN_API_KEY ?? process.env.RAG_API_KEY ?? 'change-me';
-    this.adminToken = options.adminToken ?? process.env.HERMES_BRAIN_ADMIN_TOKEN ?? process.env.RAG_API_ADMIN_TOKEN;
-    this.timeoutMs = options.timeoutMs ?? Number(process.env.HERMES_BRAIN_API_TIMEOUT_MS ?? process.env.RAG_API_TIMEOUT_MS ?? 15000);
+    this.baseUrl = (options.baseUrl ?? process.env.HERMES_BRAIN_API_URL ?? 'http://hermes-brain-api:9715').replace(/\/+$/, '');
+    this.apiKey = options.apiKey ?? process.env.HERMES_BRAIN_API_KEY ?? 'change-me';
+    this.adminToken = options.adminToken ?? process.env.HERMES_BRAIN_ADMIN_TOKEN;
+    this.timeoutMs = options.timeoutMs ?? Number(process.env.HERMES_BRAIN_API_TIMEOUT_MS ?? 15000);
   }
 
   async get<T>(path: string, signal?: AbortSignal): Promise<T> {

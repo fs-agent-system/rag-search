@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PAGE_ID=${1:-}
-API_URL=${HERMES_BRAIN_API_URL:-${RAG_API_URL:-http://localhost:9715}}
+API_URL=${HERMES_BRAIN_API_URL:-http://localhost:9715}
 
 payload=$(python3 - "$PAGE_ID" <<'PY'
 import json, sys

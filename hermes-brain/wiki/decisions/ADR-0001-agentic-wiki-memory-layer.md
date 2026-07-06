@@ -67,7 +67,7 @@ Negative:
 - Add `AGENTS.md`, `SCHEMA.md`, `index.md`, and `log.md`.
 - Build `hermes-brain-api` on port `9715`.
 - Expose MCP tools such as `wiki_recall`, `wiki_read_page`, and `wiki_ingest_source`.
-- Keep Qdrant optional and secondary.
+- Keep compiled Markdown wiki pages as the source of truth.
 
 ## Related Pages
 

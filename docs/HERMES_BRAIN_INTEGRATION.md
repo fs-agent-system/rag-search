@@ -28,7 +28,7 @@ Hermes Brain API (apps/hermes-brain-api)
 
 ### Hermes Agent
 
-Hermes should treat Hermes Brain as the primary project memory. For tasks that need project context, the agent should call the wiki-first MCP tools before falling back to legacy RAG flows.
+Hermes should treat Hermes Brain as the primary project memory. For tasks that need project context, the agent should call the wiki-first MCP tools.
 
 Recommended priority:
 
@@ -37,7 +37,7 @@ Recommended priority:
 3. `wiki_read_page` when a returned `page_id` should be read in full.
 4. `wiki_search`, `wiki_verify_claim`, `wiki_lint`, `wiki_ingest_source`, and `wiki_propose_patch` for supporting workflows.
 
-The `project_rag_*` MCP tools are deprecated aliases only. New Hermes prompts and profiles should not prefer them.
+Hermes prompts and profiles should use the `wiki_*` MCP tools directly.
 
 ### MCP bridge
 
@@ -107,11 +107,7 @@ Use `wiki_search` for discovery, `wiki_verify_claim` before asserting uncertain 
 
 Deprecated aliases are still exposed for migration only:
 
-- `project_rag_search` -> `wiki_search`
-- `project_rag_recall` -> `wiki_recall`
-- `project_rag_context_pack` -> `wiki_context_pack`
 
-Do not add new Hermes configuration that prefers `project_rag_*` names.
 
 ## End-to-end flow
 

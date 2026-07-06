@@ -34,13 +34,12 @@ Wiki MCP Bridge is the planned tool-facing adapter that lets Hermes agents use A
 - Prefer compiled wiki recall before raw source retrieval.
 - Map agent tool calls to Hermes Brain API endpoints such as recall, page read, source ingest, lint, and claim verification.
 - Preserve the wiki-first operating rule from `hermes-brain/AGENTS.md` for tool users.
-- Provide a compatibility path while legacy RAG bridge code is still present.
+- Provide wiki-first MCP tools for Hermes Agent.
 
 ## Non-responsibilities
 
 - It is not the durable knowledge store.
 - It should not bypass wiki lint, secret checks, or patch proposal review.
-- It should not treat Qdrant or Redis as canonical memory.
 
 ## Interfaces
 
@@ -60,7 +59,7 @@ The bridge should pass through compiled wiki page summaries, full page records, 
 ## Failure Modes
 
 - If Hermes Brain API is unavailable, the bridge cannot provide authoritative wiki recall.
-- If a tool falls back to legacy RAG before reading compiled pages, it violates the wiki-first query rule.
+- If a tool bypasses compiled pages for project-specific memory, it violates the wiki-first query rule.
 - If write-back flows skip patch proposals, page changes can become unaudited.
 
 ## Related Pages

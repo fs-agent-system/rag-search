@@ -1,4 +1,0 @@
-PyYAML==6.0.2
-redis==5.2.1
-qdrant-client==1.12.1
-pydantic-settings==2.7.1

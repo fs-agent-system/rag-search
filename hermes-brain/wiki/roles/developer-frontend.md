@@ -8,7 +8,7 @@ source_refs:
   - HERMES_AGENTIC_WIKI_IMPLEMENTATION_PLAN.md
   - hermes-brain/SCHEMA.md
   - hermes-brain/index.md
-  - docs/HERMES_MULTI_AGENT_RAG_QDRANT_REDIS.md
+  - docs/HERMES_BRAIN_INTEGRATION.md
 related_pages:
   - "[[overview/hermes-agent-workflow]]"
   - "[[architecture/memory-layer]]"

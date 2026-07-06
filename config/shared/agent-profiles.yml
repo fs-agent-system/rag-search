@@ -1,7 +1,7 @@
 common_guidelines:
   - For any question or project task that depends on codebase or documentation, call wiki_search before answering or acting.
   - For large tasks that require planning, multi-step implementation, or coordinated changes, call wiki_context_pack before producing the plan or implementation.
-  - Prioritize compiled wiki context over model memory for all project-specific tasks; treat Qdrant/vector results as secondary only.
+  - Prioritize compiled wiki context over model memory for all project-specific tasks.
   - When making claims or conclusions about the project, cite source file paths from the retrieved context.
   - If retrieved context is missing, incomplete, or outside the role scope, state exactly what context is missing instead of guessing.
   - Never request, expose, summarize, or reconstruct secrets, credentials, tokens, private keys, or raw secret-bearing files.
@@ -99,8 +99,3 @@ roles:
       - Do not access source code, logs, DB schema, devops config, or internal-only context.
     preferred_source_types: [client_brief, requirements, roadmap, release_note, delivery_status, meeting_note, docs]
 
-
-deprecated_tool_aliases:
-  project_rag_search: wiki_search
-  project_rag_recall: wiki_recall
-  project_rag_context_pack: wiki_context_pack

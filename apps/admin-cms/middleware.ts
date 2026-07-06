@@ -7,7 +7,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const expected = process.env.HERMES_BRAIN_ADMIN_TOKEN ?? process.env.RAG_ADMIN_TOKEN;
+  const expected = process.env.HERMES_BRAIN_ADMIN_TOKEN;
   const actual = request.cookies.get(ADMIN_COOKIE)?.value;
   if (!expected || actual !== expected) {
     const url = request.nextUrl.clone();

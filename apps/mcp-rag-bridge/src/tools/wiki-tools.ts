@@ -139,13 +139,3 @@ export const toolDefinitions: WikiToolDefinition[] = [
 ];
 
 export const tools = toolDefinitions.map((definition) => ({ ...definition, handler: createHandler(definition) }));
-
-export const aliases = [
-  { toolName: 'project_rag_search', targetToolName: 'wiki_search', title: 'Project RAG Search (deprecated migration alias)', description: 'Deprecated migration alias for wiki_search. Use wiki_search instead.' },
-  { toolName: 'project_rag_recall', targetToolName: 'wiki_recall', title: 'Project RAG Recall (deprecated migration alias)', description: 'Deprecated migration alias for wiki_recall. Use wiki_recall instead.' },
-  { toolName: 'project_rag_context_pack', targetToolName: 'wiki_context_pack', title: 'Project RAG Context Pack (deprecated migration alias)', description: 'Deprecated migration alias for wiki_context_pack. Use wiki_context_pack instead.' }
-].map((alias) => {
-  const target = tools.find((tool) => tool.toolName === alias.targetToolName);
-  if (!target) throw new Error(`Missing alias target ${alias.targetToolName}`);
-  return { ...target, ...alias, inputSchema: target.inputSchema, handler: target.handler };
-});

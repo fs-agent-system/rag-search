@@ -1,9 +1,6 @@
 # API
 
-This repository currently documents two API surfaces:
-
-1. **Hermes Brain API**: the wiki-first memory API used by Hermes Agent through the MCP bridge.
-2. **Legacy RAG API**: the older `/v1` Qdrant/Redis RAG API kept for compatibility.
+This repository documents the Hermes Brain API: the wiki-first memory API used by Hermes Agent through the MCP bridge.
 
 ## Hermes Brain API
 
@@ -120,7 +117,7 @@ curl -s -X POST "${HERMES_BRAIN_API_URL:-http://localhost:9715}/wiki/propose-pat
     "page_id": "architecture/memory-layer",
     "actor_role": "backend",
     "reason": "Document MCP bridge priority order for Hermes Agent.",
-    "patch": "--- a/wiki/architecture/memory-layer.md\n+++ b/wiki/architecture/memory-layer.md\n@@\n+Prefer wiki_recall before legacy RAG aliases.\n"
+    "patch": "--- a/wiki/architecture/memory-layer.md\n+++ b/wiki/architecture/memory-layer.md\n@@\n+Prefer wiki_recall for Hermes Brain memory lookup.\n"
   }'
 ```
 
@@ -189,12 +186,6 @@ Example Hermes MCP configuration:
 }
 ```
 
-Deprecated compatibility aliases remain available temporarily for migration only. New agents should use `wiki_*` names:
-
-- `project_rag_search` -> `wiki_search` (deprecated)
-- `project_rag_recall` -> `wiki_recall` (deprecated)
-- `project_rag_context_pack` -> `wiki_context_pack` (deprecated)
-
 ## Wiki-first shell scripts
 
 Hermes Brain users can call helper scripts under `scripts/`:
@@ -205,91 +196,4 @@ Hermes Brain users can call helper scripts under `scripts/`:
 - `scripts/wiki-lint.sh` -> `POST /wiki/lint`
 - `scripts/wiki-verify-claim.sh` -> `POST /wiki/verify-claim`
 
-Set `HERMES_BRAIN_API_URL` to point them at a non-local Hermes Brain API. Legacy shell helpers use the `legacy-rag-` prefix and are not preferred for new Hermes workflows.
-
-## Legacy RAG API
-
-Default local base URL: `http://localhost:9715` when running the legacy RAG service.
-
-Protected endpoints require `Authorization: Bearer <RAG_API_KEY>`.
-
-Admin endpoints additionally require `x-admin-token: <RAG_ADMIN_TOKEN>`.
-
-The legacy RAG API is retained for compatibility with older Qdrant/Redis project RAG workflows. Prefer the Hermes Brain API for new Hermes Agent memory integration.
-
-### GET /v1/health
-
-Returns legacy service status.
-
-### POST /v1/index/workspace
-
-Queues a workspace indexing job.
-
-### POST /v1/rag/search
-
-Searches project context with role-policy validation.
-
-### POST /v1/rag/context-pack
-
-Builds a task-oriented context pack.
-
-### POST /v1/translate/vi-to-en
-
-Normalizes Vietnamese technical text into English while preserving configured terms.
-
-### Admin endpoints
-
-Admin endpoints live under `/v1/admin` and are intended for Admin CMS/server-side compatibility use only.
-
-#### Authentication headers
-
-```http
-Authorization: Bearer <RAG_API_KEY>
-x-admin-token: <RAG_ADMIN_TOKEN>
-```
-
-Do not expose either value to browsers or logs. Admin responses mask sensitive URLs/tokens where configuration values are returned.
-
-#### GET /v1/admin/integrations
-
-Returns integration status and non-secret runtime configuration for Qdrant, Redis, API version, active policy config paths, and enabled features.
-
-```bash
-curl -s http://localhost:9715/v1/admin/integrations \
-  -H "Authorization: Bearer $RAG_API_KEY" \
-  -H "x-admin-token: $RAG_ADMIN_TOKEN"
-```
-
-Example response:
-
-```json
-{
-  "api": {
-    "version": "0.1.0"
-  },
-  "qdrant": {
-    "url": "http://qdrant:6333",
-    "collection": "hermes_rag_chunks",
-    "status": "ok",
-    "count": 128
-  },
-  "redis": {
-    "url": "redis://:***@redis:6379/0",
-    "status": "ok",
-    "queue_length": 0
-  },
-  "active_config_paths": {
-    "role_policy": "/config/shared/role-policy.yml",
-    "source_policy": "/config/legacy-rag/source-policy.yml",
-    "chunking_policy": "/config/legacy-rag/chunking-policy.yml"
-  },
-  "enabled_features": {
-    "translation": true,
-    "caching": true,
-    "metrics": true,
-    "rate_limit": true
-  }
-}
-```
-
-`count` and `queue_length` may be `null` when the corresponding backend is unavailable. A missing or unresolved config file is returned as `null`.
+Set `HERMES_BRAIN_API_URL` to point them at a non-local Hermes Brain API.

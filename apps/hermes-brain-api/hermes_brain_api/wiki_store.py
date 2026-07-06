@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,14 +62,63 @@ def summarize(page: WikiPage) -> WikiPageSummary:
     return WikiPageSummary(**page.model_dump(exclude={"body", "frontmatter", "status"}))
 
 
-def score_pages(query: str, limit: int) -> list[WikiPage]:
-    terms = {term.lower() for term in re.findall(r"[\w-]+", query) if len(term) > 2}
+def _normalize_text(value: str | None) -> str:
+    if not value:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", value.lower())
+    without_marks = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9_-]+", " ", without_marks)
+
+
+def _tokens(value: str | None) -> set[str]:
+    return {token for token in re.findall(r"[a-z0-9_-]+", _normalize_text(value)) if len(token) > 1}
+
+
+def _field_score(query_tokens: set[str], query_phrase: str, value: str | None, weight: float) -> float:
+    normalized_value = _normalize_text(value)
+    if not normalized_value:
+        return 0.0
+    value_tokens = set(re.findall(r"[a-z0-9_-]+", normalized_value))
+    token_matches = len(query_tokens & value_tokens)
+    substring_matches = sum(1 for token in query_tokens if token in normalized_value and token not in value_tokens)
+    phrase_bonus = len(query_phrase) > 2 and query_phrase in normalized_value
+    return (token_matches * weight) + (substring_matches * weight * 0.35) + (weight * 2.0 if phrase_bonus else 0.0)
+
+
+def score_pages(query: str, limit: int, role: str | None = None, project: str | None = None) -> list[WikiPage]:
+    query_phrase = _normalize_text(query).strip()
+    query_tokens = _tokens(query)
     pages = list_compiled_pages()
-    def score(page: WikiPage) -> tuple[int, str]:
-        haystack = f"{page.page_id} {page.title} {page.summary} {page.body}".lower()
-        return (sum(1 for term in terms if term in haystack), page.path)
+
+    confidence_weights = {"high": 1.35, "medium": 1.15, "unknown": 1.0, "low": 0.85}
+    status_weights = {"active": 1.25, "accepted": 1.25, "draft": 0.9, "stale": 0.75}
+
+    def score(page: WikiPage) -> tuple[float, str]:
+        lexical_score = (
+            _field_score(query_tokens, query_phrase, page.page_id, 6.0)
+            + _field_score(query_tokens, query_phrase, page.title, 5.0)
+            + _field_score(query_tokens, query_phrase, page.summary, 2.5)
+            + _field_score(query_tokens, query_phrase, page.body, 1.0)
+        )
+        if not lexical_score and not (role or project):
+            return (0.0, page.path)
+
+        frontmatter = page.frontmatter
+        role_values = " ".join(str(frontmatter.get(key, "")) for key in ("owner", "owner_role", "role", "roles"))
+        project_values = " ".join(str(frontmatter.get(key, "")) for key in ("project", "projects"))
+        scope_score = 0.0
+        if role and _tokens(role) & _tokens(role_values):
+            scope_score += 3.0
+        if project and _tokens(project) & _tokens(project_values):
+            scope_score += 3.0
+
+        confidence_weight = confidence_weights.get(page.confidence, confidence_weights["unknown"])
+        status_weight = status_weights.get((page.status or "").lower(), 1.0)
+        return ((lexical_score + scope_score) * confidence_weight * status_weight, page.path)
+
     ranked = sorted(pages, key=score, reverse=True)
-    return [page for page in ranked if score(page)[0] > 0][:limit] or ranked[:limit]
+    matches = [page for page in ranked if score(page)[0] > 0]
+    return matches[:limit] or ranked[:limit]
 
 
 def get_page(page_id: str) -> WikiPage | None:

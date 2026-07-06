@@ -228,3 +228,90 @@ def test_wiki_lint_accepts_valid_page_and_verify_claim_needs_high_confidence(tmp
     assert verify_response.status_code == 200
     assert verify_response.json()["verdict"] == "needs_review"
     assert verify_response.json()["pages"][0]["page_id"] == "architecture-memory-layer"
+
+
+def test_recall_ranking_uses_role_project_confidence_status_and_vietnamese_normalization(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    wiki = brain / "wiki" / "modules"
+    wiki.mkdir(parents=True)
+    (wiki / "backend-api.md").write_text(
+        "---\n"
+        "page_id: backend-api\n"
+        "title: Backend API\n"
+        "summary: Cach dang nhap cho backend.\n"
+        "status: active\n"
+        "owner: developer-backend\n"
+        "project: hermes-agent-workflow\n"
+        "confidence: high\n"
+        "last_verified: 2026-07-05\n"
+        "---\n"
+        "# Backend API\n"
+        "Quy trình đăng nhập dùng compiled wiki trước.",
+        encoding="utf-8",
+    )
+    (wiki / "frontend-login.md").write_text(
+        "---\n"
+        "page_id: frontend-login\n"
+        "title: Login UI\n"
+        "summary: Dang nhap cho UI.\n"
+        "status: draft\n"
+        "owner: developer-frontend\n"
+        "project: other-project\n"
+        "confidence: low\n"
+        "last_verified: 2026-07-05\n"
+        "---\n"
+        "# Login UI\n"
+        "Quy trình đăng nhập dùng compiled wiki trước. Backend API Backend API Backend API.",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/wiki/recall",
+        headers=API_HEADERS,
+        json={"query": "cách đăng nhập", "role": "developer-backend", "project": "hermes-agent-workflow", "max_pages": 2},
+    )
+
+    assert response.status_code == 200
+    pages = response.json()["pages"]
+    assert [page["page_id"] for page in pages] == ["backend-api", "frontend-login"]
+
+
+def test_search_ranking_prefers_title_page_id_over_body_and_active_high_confidence(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    wiki = brain / "wiki" / "decisions"
+    wiki.mkdir(parents=True)
+    (wiki / "target-title.md").write_text(
+        "---\n"
+        "page_id: adr-login-cache\n"
+        "title: Login Cache Decision\n"
+        "summary: Cache policy.\n"
+        "status: accepted\n"
+        "confidence: high\n"
+        "last_verified: 2026-07-05\n"
+        "---\n"
+        "# Decision\n"
+        "Short body.",
+        encoding="utf-8",
+    )
+    (wiki / "body-only.md").write_text(
+        "---\n"
+        "page_id: unrelated\n"
+        "title: Body Only\n"
+        "summary: Body-only page.\n"
+        "status: stale\n"
+        "confidence: low\n"
+        "last_verified: 2026-07-05\n"
+        "---\n"
+        "# Body\n"
+        "login cache " * 20,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    response = client.post("/wiki/search", headers=API_HEADERS, json={"query": "login cache", "max_pages": 2})
+
+    assert response.status_code == 200
+    assert response.json()["pages"][0]["page_id"] == "adr-login-cache"

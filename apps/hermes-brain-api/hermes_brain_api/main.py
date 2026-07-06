@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
 
     @app.post("/wiki/recall", response_model=RecallResponse, dependencies=[Depends(require_api_key)])
     def recall(request: RecallRequest) -> RecallResponse:
-        pages = score_pages(request.query, request.max_pages)
+        pages = score_pages(request.query, request.max_pages, role=request.role, project=request.project)
         warnings = ["compiled wiki pages were read first; vector/verification fallback is disabled in this MVP"]
         if request.verify:
             warnings.append("verification fallback requested but not configured; returning compiled wiki context")

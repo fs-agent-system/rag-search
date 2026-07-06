@@ -124,13 +124,25 @@ def create_patch_metadata(page_id: str, actor_role: str, reason: str, patch: str
         return proposal_id
 
 
-def record_verification(actor_role: str, claim: str, verdict: str, confidence: str, page_id: str | None = None, source_id: str | None = None) -> None:
+def record_verification(
+    actor_role: str,
+    claim: str,
+    verdict: str,
+    confidence: str,
+    page_id: str | None = None,
+    source_id: str | None = None,
+    evidence_path: str | None = None,
+    evidence_hash: str | None = None,
+) -> None:
     with connect() as conn:
         if conn is None:
             return
         conn.execute(
-            "INSERT INTO wiki_verification_records (page_id, source_id, actor_role, claim, verdict, confidence) VALUES (%s, %s, %s, %s, %s, %s)",
-            (page_id, source_id, actor_role, claim, verdict, confidence),
+            """
+            INSERT INTO wiki_verification_records (page_id, source_id, actor_role, claim, verdict, confidence, evidence_path, evidence_hash)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (page_id, source_id, actor_role, claim, verdict, confidence, evidence_path, evidence_hash),
         )
         audit_event(conn, actor_role, "claim.verify", page_id=page_id, source_id=source_id, summary=verdict)
         conn.commit()

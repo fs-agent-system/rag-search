@@ -230,6 +230,52 @@ def test_wiki_lint_accepts_valid_page_and_verify_claim_needs_high_confidence(tmp
     assert verify_response.json()["pages"][0]["page_id"] == "architecture-memory-layer"
 
 
+def test_verify_claim_requires_high_confidence_and_strong_evidence_match(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    wiki = brain / "wiki" / "architecture"
+    wiki.mkdir(parents=True)
+    (wiki / "auth.md").write_text(
+        "---\n"
+        "id: architecture-auth\n"
+        "title: Authentication\n"
+        "type: architecture\n"
+        "status: active\n"
+        "owner: backend\n"
+        "source_ref: raw/docs/auth.md\n"
+        "confidence: high\n"
+        "last_verified: 2026-07-05\n"
+        "---\n"
+        "# Authentication\n"
+        "Hermes Brain requires API keys for protected endpoints.",
+        encoding="utf-8",
+    )
+    (wiki / "deployment.md").write_text(
+        "---\n"
+        "id: architecture-deployment\n"
+        "title: Deployment\n"
+        "type: architecture\n"
+        "status: active\n"
+        "owner: backend\n"
+        "confidence: high\n"
+        "last_verified: 2026-07-05\n"
+        "---\n"
+        "# Deployment\n"
+        "Deployment notes mention endpoints but do not confirm the claim.",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+
+    supported_response = client.post("/wiki/verify-claim", headers=API_HEADERS, json={"claim": "Hermes Brain requires API keys for protected endpoints", "max_pages": 1})
+    review_response = client.post("/wiki/verify-claim", headers=API_HEADERS, json={"claim": "Deployment endpoints require hardware attestation", "max_pages": 1})
+
+    assert supported_response.status_code == 200
+    assert supported_response.json()["verdict"] == "supported"
+    assert review_response.status_code == 200
+    assert review_response.json()["verdict"] == "needs_review"
+    assert "compiled wiki fallback found no exact or strong evidence match" in review_response.json()["warnings"][1]
+
+
 def test_recall_ranking_uses_role_project_confidence_status_and_vietnamese_normalization(tmp_path, monkeypatch):
     brain = tmp_path / "hermes-brain"
     wiki = brain / "wiki" / "modules"

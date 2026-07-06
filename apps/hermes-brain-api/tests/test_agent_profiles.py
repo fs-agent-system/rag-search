@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 AGENT_PROFILES = ROOT / "config" / "agent-profiles.yml"
 ROLE_POLICY = ROOT / "config" / "role-policy.yml"
 

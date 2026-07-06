@@ -17,7 +17,7 @@ from .scanner import scan_workspace_with_metadata
 from .secret_scanner import scan_secrets
 from .source_policy import SourcePolicy
 
-_API_APP_PATH = Path(__file__).resolve().parents[3] / "apps" / "rag-api"
+_API_APP_PATH = Path(__file__).resolve().parents[2] / "rag-api"
 if _API_APP_PATH.exists():
     sys.path.insert(0, str(_API_APP_PATH))
 from rag_api.metrics import record_index_job

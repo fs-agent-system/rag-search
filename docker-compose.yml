@@ -1,5 +1,6 @@
 services:
   postgres:
+    profiles: ["hermes-brain-primary"]
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: hermes_brain
@@ -17,7 +18,7 @@ services:
 
   qdrant:
     image: qdrant/qdrant:v1.12.5
-    profiles: ["legacy-rag"]
+    profiles: ["legacy-rag-compat"]
     ports:
       - "6333:6333"
     volumes:
@@ -30,7 +31,7 @@ services:
 
   redis:
     image: redis:7.4-alpine
-    profiles: ["legacy-rag"]
+    profiles: ["legacy-rag-compat"]
     ports:
       - "6379:6379"
     command: ["redis-server", "--appendonly", "yes"]
@@ -43,8 +44,8 @@ services:
       retries: 5
 
   rag-api:
-    build: ./apps/rag-api
-    profiles: ["legacy-rag"]
+    build: ./legacy/rag-api
+    profiles: ["legacy-rag-compat"]
     env_file: .env
     ports:
       - "9716:9715"
@@ -64,6 +65,7 @@ services:
 
 
   hermes-brain-api:
+    profiles: ["hermes-brain-primary"]
     build: ./apps/hermes-brain-api
     environment:
       HERMES_BRAIN_PATH: /workspace/hermes-brain
@@ -84,8 +86,8 @@ services:
       retries: 5
 
   rag-worker:
-    build: ./apps/rag-worker
-    profiles: ["legacy-rag"]
+    build: ./legacy/rag-worker
+    profiles: ["legacy-rag-compat"]
     env_file: .env
     volumes:
       - ./config:/config:ro
@@ -97,11 +99,12 @@ services:
         condition: service_healthy
 
   admin-cms:
+    profiles: ["hermes-brain-primary"]
     build: ./apps/admin-cms
     env_file: .env
     environment:
       HERMES_BRAIN_API_URL: http://hermes-brain-api:9715
-      # Legacy fallback for migration while legacy-rag profile still exists.
+      # Legacy fallback for migration while legacy-rag-compat profile still exists.
       RAG_API_URL: http://rag-api:9715
     ports:
       - "9720:9720"

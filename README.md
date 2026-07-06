@@ -14,7 +14,7 @@ cp .env.example .env
 Start the Hermes Brain API with the Docker Compose profile and explicit services so the legacy `rag-api` service does not bind the same port:
 
 ```bash
-docker compose --profile hermes-brain up --build hermes-brain-api postgres
+docker compose --profile hermes-brain-primary up --build hermes-brain-api postgres
 ```
 
 Services:
@@ -155,7 +155,7 @@ scripts/wiki-lint.sh
 scripts/wiki-verify-claim.sh "Hermes Brain treats Markdown wiki pages as the source of truth."
 ```
 
-Legacy scripts have been renamed with the `legacy-rag-` prefix (`legacy-rag-search.sh`, `legacy-rag-index-workspace.sh`, and `legacy-rag-reset-qdrant.sh`) and print a deprecation warning before calling old `/v1/*` or Qdrant endpoints. New Hermes users should prefer the wiki-first scripts above.
+Legacy compatibility scripts live under `legacy/scripts/` with the `legacy-rag-` prefix (`legacy/scripts/legacy-rag-search.sh`, `legacy/scripts/legacy-rag-index-workspace.sh`, and `legacy/scripts/legacy-rag-reset-qdrant.sh`) and print a deprecation warning before calling old `/v1/*` or Qdrant endpoints. New Hermes users should prefer the wiki-first scripts above.
 
 ## Validate local configuration
 
@@ -175,33 +175,33 @@ PY
 Unit tests are organized by owning service and are designed to run in CI without external services. Run all non-integration tests from the repository root with:
 
 ```bash
-PYTHONPATH=apps/rag-api:apps/rag-worker:apps/hermes-brain-api pytest -m "not integration"
+PYTHONPATH=legacy/rag-api:legacy/rag-worker:apps/hermes-brain-api pytest -m "not integration"
 ```
 
 Run tests for an individual service with the matching application path on `PYTHONPATH`:
 
 ```bash
 PYTHONPATH=apps/hermes-brain-api pytest apps/hermes-brain-api/tests
-PYTHONPATH=apps/rag-api pytest apps/rag-api/tests
-PYTHONPATH=apps/rag-worker pytest apps/rag-worker/tests
+PYTHONPATH=legacy/rag-api pytest legacy/rag-api/tests
+PYTHONPATH=legacy/rag-worker pytest legacy/rag-worker/tests
 ```
 
 Monorepo integration tests remain under `tests/integration/` and can be run explicitly after any required services are available:
 
 ```bash
-PYTHONPATH=apps/rag-api:apps/rag-worker pytest tests/integration -m integration
+PYTHONPATH=legacy/rag-api:legacy/rag-worker pytest tests/integration -m integration
 ```
 
 ## Legacy / compatibility mode
 
 The original Hermes Multi-Agent RAG API is still available for compatibility while Hermes Brain becomes the primary workflow. In this mode, FastAPI indexes workspace documents into Qdrant, uses Redis for RAG worker runtime coordination, and exposes the existing `/v1/*` RAG endpoints.
 
-Start the legacy RAG stack without the Hermes Brain profile:
+Start the legacy RAG stack with the compatibility profile:
 
 ```bash
 cp .env.example .env
 # Edit .env and replace RAG_API_KEY and RAG_ADMIN_TOKEN before exposing staging.
-docker compose up --build rag-api rag-worker qdrant redis
+docker compose --profile legacy-rag-compat up --build rag-api rag-worker qdrant redis
 ```
 
 `.env.example` is only a template/reference for required variables. Docker Compose loads `.env` for `rag-api` and `rag-worker`, so do not rely on `.env.example` as a runtime secret source. Before exposing a staging deployment, set strong non-default values for `RAG_API_KEY` and `RAG_ADMIN_TOKEN` in `.env`.
@@ -265,8 +265,8 @@ curl -X POST http://localhost:9715/v1/rag/search \
 Integration tests require Qdrant and Redis from Docker Compose. Start the services, then opt in with `RUN_RAG_INTEGRATION=1`:
 
 ```bash
-docker compose up -d qdrant redis
-RUN_RAG_INTEGRATION=1 PYTHONPATH=apps/rag-api:apps/rag-worker pytest -m integration
+docker compose --profile legacy-rag-compat up -d qdrant redis
+RUN_RAG_INTEGRATION=1 PYTHONPATH=legacy/rag-api:legacy/rag-worker pytest -m integration
 ```
 
 The integration suite indexes a temporary sample workspace, searches it as `technical-lead`, `account-manager`, `devops`, and `designer`, and fails with explicit role/source/security messages when forbidden content is returned or secret files are indexed.

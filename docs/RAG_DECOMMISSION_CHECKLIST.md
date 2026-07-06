@@ -2,15 +2,32 @@
 
 Tài liệu này là checklist vận hành để dừng dần legacy RAG và chuyển Hermes sang Hermes Brain. Mỗi mục nên có owner, ngày hoàn tất, bằng chứng kiểm tra, và quyết định rollback/cutover được ghi lại trước khi xoá runtime cũ.
 
+## 0. Migration note: product boundaries
+
+Current primary services live under explicit Hermes Brain namespaces:
+
+- `apps/hermes-brain-api/` — primary FastAPI memory API for wiki recall/search/writeback.
+- `apps/admin-cms/` — primary administration UI for Hermes Brain.
+- `hermes-brain/` — Git-native compiled wiki source of truth.
+- `scripts/wiki-*.sh` — preferred helper scripts for wiki-first workflows.
+
+Compatibility-only legacy services are isolated under `legacy/`:
+
+- `legacy/rag-api/` — legacy `/v1/*` compatibility API; keep only while clients still need old RAG endpoints.
+- `legacy/rag-worker/` — legacy Qdrant indexing worker; keep only for compatibility indexing jobs.
+- `legacy/scripts/legacy-rag-*.sh` — deprecated shell wrappers for compatibility operations.
+
+Docker Compose profiles follow the same boundary: `hermes-brain-primary` for primary services and `legacy-rag-compat` for Qdrant/Redis/RAG compatibility services.
+
 ## 1. Inventory legacy
 
 ### 1.1 Dịch vụ và mã nguồn
 
-- [ ] Liệt kê toàn bộ runtime đang phụ thuộc `apps/rag-api`:
+- [ ] Liệt kê toàn bộ runtime đang phụ thuộc `legacy/rag-api`:
   - endpoint `/v1/health`, `/v1/index/workspace`, `/v1/rag/search`, `/v1/rag/context-pack`;
   - router/logic còn phục vụ translation, wiki-first search, context pack, Redis cache, Qdrant lookup;
   - container, healthcheck, port mapping, secret mount, log sink.
-- [ ] Liệt kê toàn bộ runtime đang phụ thuộc `apps/rag-worker`:
+- [ ] Liệt kê toàn bộ runtime đang phụ thuộc `legacy/rag-worker`:
   - queue consumer, workspace scanner, secret scanner, chunker, Qdrant upsert;
   - Dockerfile/image tag, volume mount workspace, concurrency/lock setting;
   - job status và metric keys trong Redis.
@@ -19,10 +36,10 @@ Tài liệu này là checklist vận hành để dừng dần legacy RAG và chu
 
 ### 1.2 Scripts RAG
 
-- [ ] Kiểm kê script legacy trong `scripts/`, tối thiểu:
-  - `scripts/legacy-rag-index-workspace.sh`;
-  - `scripts/legacy-rag-search.sh`;
-  - `scripts/legacy-rag-reset-qdrant.sh`;
+- [ ] Kiểm kê script legacy trong `legacy/scripts/`, tối thiểu:
+  - `legacy/scripts/legacy-rag-index-workspace.sh`;
+  - `legacy/scripts/legacy-rag-search.sh`;
+  - `legacy/scripts/legacy-rag-reset-qdrant.sh`;
   - `scripts/migrate_rag_to_wiki.py`.
 - [ ] Với mỗi script, ghi lại:
   - mục đích cũ;

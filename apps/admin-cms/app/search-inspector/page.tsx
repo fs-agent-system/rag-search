@@ -61,7 +61,7 @@ export default async function SearchInspector({ searchParams }: PageProps) {
         <label>Keyword<textarea name="query" required defaultValue={query} /></label>
         <div className="grid">
           <label>Source types <span className="muted">(comma-separated)</span><input name="source_types" defaultValue={sourceTypes} placeholder="docs, code" /></label>
-          <label>Path prefixes <span className="muted">(comma-separated)</span><input name="path_prefixes" defaultValue={pathPrefixes} placeholder="apps/rag-api, docs" /></label>
+          <label>Path prefixes <span className="muted">(comma-separated)</span><input name="path_prefixes" defaultValue={pathPrefixes} placeholder="legacy/rag-api, docs" /></label>
         </div>
         <button>Inspect search</button>
       </form>

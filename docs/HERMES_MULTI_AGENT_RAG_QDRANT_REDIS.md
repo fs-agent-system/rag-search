@@ -291,15 +291,17 @@ hermes-rag-system/
 │   ├── VI_TO_EN_PIPELINE.md
 │   └── DEPLOYMENT.md
 │
-└── scripts/
-    ├── wiki-recall.sh
-    ├── wiki-search.sh
-    ├── wiki-ingest-source.sh
-    ├── wiki-lint.sh
-    ├── wiki-verify-claim.sh
-    ├── legacy-rag-index-workspace.sh
-    ├── legacy-rag-search.sh
-    └── legacy-rag-reset-qdrant.sh
+├── scripts/
+│   ├── wiki-recall.sh
+│   ├── wiki-search.sh
+│   ├── wiki-ingest-source.sh
+│   ├── wiki-lint.sh
+│   └── wiki-verify-claim.sh
+└── legacy/
+    └── scripts/
+        ├── legacy-rag-index-workspace.sh
+        ├── legacy-rag-search.sh
+        └── legacy-rag-reset-qdrant.sh
 ```
 
 > Hermes Brain workflows should use the `wiki-*` scripts first. The `legacy-rag-*` scripts are compatibility wrappers that print deprecation warnings before calling old RAG/Qdrant endpoints.
@@ -1314,7 +1316,7 @@ services:
 
   rag-api:
     build:
-      context: ./apps/rag-api
+      context: ./legacy/rag-api
       dockerfile: Dockerfile
     container_name: hermes-rag-api
     ports:
@@ -1340,7 +1342,7 @@ services:
 
   rag-worker:
     build:
-      context: ./apps/rag-worker
+      context: ./legacy/rag-worker
       dockerfile: Dockerfile
     container_name: hermes-rag-worker
     environment:

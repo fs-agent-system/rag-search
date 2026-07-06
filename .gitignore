@@ -1,0 +1,7 @@
+# Frontend dependencies
+node_modules/
+apps/*/node_modules/
+
+# Next.js build output
+.next/
+apps/*/.next/

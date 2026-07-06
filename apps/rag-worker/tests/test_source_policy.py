@@ -8,7 +8,7 @@ from rag_worker.scanner import scan_workspace_with_metadata
 from rag_worker.source_policy import SourcePolicy
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 POLICY = ROOT / "config" / "source-policy.yml"
 ROLE_POLICY = ROOT / "config" / "role-policy.yml"
 

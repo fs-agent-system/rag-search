@@ -172,16 +172,24 @@ PY
 
 ## Tests
 
-Unit tests are designed to run in CI without external services:
+Unit tests are organized by owning service and are designed to run in CI without external services. Run all non-integration tests from the repository root with:
 
 ```bash
-PYTHONPATH=apps/rag-api:apps/rag-worker pytest -m "not integration"
+PYTHONPATH=apps/rag-api:apps/rag-worker:apps/hermes-brain-api pytest -m "not integration"
 ```
 
-Hermes Brain API tests can also be run directly:
+Run tests for an individual service with the matching application path on `PYTHONPATH`:
 
 ```bash
 PYTHONPATH=apps/hermes-brain-api pytest apps/hermes-brain-api/tests
+PYTHONPATH=apps/rag-api pytest apps/rag-api/tests
+PYTHONPATH=apps/rag-worker pytest apps/rag-worker/tests
+```
+
+Monorepo integration tests remain under `tests/integration/` and can be run explicitly after any required services are available:
+
+```bash
+PYTHONPATH=apps/rag-api:apps/rag-worker pytest tests/integration -m integration
 ```
 
 ## Legacy / compatibility mode

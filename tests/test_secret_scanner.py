@@ -4,7 +4,7 @@ import pytest
 
 pytestmark = pytest.mark.legacy_rag
 
-from worker.secret_scanner import looks_secret, scan_secrets
+from rag_worker.secret_scanner import looks_secret, scan_secrets
 
 
 def test_scan_secrets_reports_line_and_excerpt_for_failure_messages():

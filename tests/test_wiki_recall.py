@@ -4,8 +4,8 @@ pytestmark = pytest.mark.hermes_brain
 
 from pathlib import Path
 
-from app.schemas import SearchRequest
-from app.wiki_recall import recall_compiled_wiki
+from rag_api.schemas import SearchRequest
+from rag_api.wiki_recall import recall_compiled_wiki
 
 
 def test_wiki_recall_reads_compiled_wiki_before_semantic_or_raw(tmp_path, monkeypatch):
@@ -29,7 +29,7 @@ Use a Node runtime compatible request adapter for 9Router.
 """.replace("-type", "type"),
         encoding="utf-8",
     )
-    import app.wiki_recall as wiki_recall
+    import rag_api.wiki_recall as wiki_recall
 
     monkeypatch.setattr(wiki_recall, "WIKI_ROOT", brain)
     monkeypatch.setattr(wiki_recall, "COMPILED_WIKI_DIR", brain / "wiki")

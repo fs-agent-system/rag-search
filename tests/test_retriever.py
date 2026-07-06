@@ -4,7 +4,7 @@ import pytest
 
 pytestmark = pytest.mark.legacy_rag
 
-from app.retriever import _deduplicate_chunks, _merge_results, _path_boost, expand_query
+from rag_api.retriever import _deduplicate_chunks, _merge_results, _path_boost, expand_query
 
 
 def test_expand_query_bridges_vietnamese_deployment_terms():

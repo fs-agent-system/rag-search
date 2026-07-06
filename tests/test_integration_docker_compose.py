@@ -20,9 +20,9 @@ def test_docker_compose_index_and_role_search_contract(tmp_path, monkeypatch):
     from qdrant_client.http import models as qm
     from redis import Redis
 
-    from app.role_policy import assert_role_allowed
-    from app.retriever import QdrantRetriever
-    from worker import indexing_job
+    from rag_api.role_policy import assert_role_allowed
+    from rag_api.retriever import QdrantRetriever
+    from rag_worker import indexing_job
 
     qdrant_url = os.getenv("RAG_QDRANT_URL", "http://localhost:6333")
     redis_url = os.getenv("RAG_REDIS_URL", "redis://localhost:6379/0")

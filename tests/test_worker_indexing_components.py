@@ -4,9 +4,9 @@ pytestmark = pytest.mark.legacy_rag
 
 from pathlib import Path
 
-from worker.chunker import chunk_file
-from worker.scanner import scan_workspace
-from worker.secret_scanner import looks_secret
+from rag_worker.chunker import chunk_file
+from rag_worker.scanner import scan_workspace
+from rag_worker.secret_scanner import looks_secret
 
 
 def test_scanner_skips_env_and_node_modules(tmp_path):
@@ -52,7 +52,7 @@ def test_config_chunks_by_blank_line_blocks(tmp_path):
 
 
 def test_process_job_without_force_recreate_does_not_delete_before_upsert(tmp_path, monkeypatch):
-    from worker import indexing_job
+    from rag_worker import indexing_job
 
     workspace = tmp_path / "workspace"
     workspace.mkdir()

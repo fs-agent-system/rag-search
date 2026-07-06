@@ -20,9 +20,9 @@ from .source_policy import SourcePolicy
 _API_APP_PATH = Path(__file__).resolve().parents[3] / "apps" / "rag-api"
 if _API_APP_PATH.exists():
     sys.path.insert(0, str(_API_APP_PATH))
-from app.metrics import record_index_job
-from app.redis_client import INDEX_JOB_SUMMARY_TTL_SECONDS, INDEX_JOB_TTL_SECONDS, INDEX_METRICS_TTL_SECONDS, RECENT_FAILED_JOBS_TTL_SECONDS, RagRedis
-from app.translator import translate_vi_to_en
+from rag_api.metrics import record_index_job
+from rag_api.redis_client import INDEX_JOB_SUMMARY_TTL_SECONDS, INDEX_JOB_TTL_SECONDS, INDEX_METRICS_TTL_SECONDS, RECENT_FAILED_JOBS_TTL_SECONDS, RagRedis
+from rag_api.translator import translate_vi_to_en
 
 COLLECTION = os.getenv("RAG_QDRANT_COLLECTION", os.getenv("QDRANT_COLLECTION", "hermes_rag_chunks"))
 VECTOR_SIZE = 384

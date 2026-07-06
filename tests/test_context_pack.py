@@ -6,7 +6,7 @@ pytestmark = pytest.mark.legacy_rag
 
 from types import SimpleNamespace
 
-from app.context_pack import build_context_pack
+from rag_api.context_pack import build_context_pack
 
 
 def test_context_pack_deduplicates_sources_and_enforces_budget():

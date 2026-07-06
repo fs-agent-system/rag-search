@@ -4,7 +4,7 @@ import pytest
 
 pytestmark = pytest.mark.legacy_rag
 
-from worker.chunker import chunk_file, chunk_text, detect_language
+from rag_worker.chunker import chunk_file, chunk_text, detect_language
 
 
 def test_chunk_text_uses_overlap_between_chunks():

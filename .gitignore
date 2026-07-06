@@ -5,3 +5,12 @@ apps/*/node_modules/
 # Next.js build output
 .next/
 apps/*/.next/
+
+# Hermes Brain runtime output
+.hermes-runtime/
+hermes-brain/.hermes-runtime/
+
+# Python cache
+__pycache__/
+**/__pycache__/
+*.py[cod]

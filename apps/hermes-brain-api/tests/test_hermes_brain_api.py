@@ -204,7 +204,13 @@ def test_wiki_lint_reports_frontmatter_links_secrets_and_writes_report(tmp_path,
     assert "required-source-refs" in rule_ids
     assert "broken-wikilink" in rule_ids
     assert "no-secret-pattern" in rule_ids
+    assert body["report_path"].startswith(".hermes-runtime/lint-reports/wiki-lint-")
     assert (brain / body["report_path"]).exists()
+
+    no_write_response = client.post("/wiki/lint", headers=ADMIN_HEADERS, json={"write_report": False})
+
+    assert no_write_response.status_code == 200
+    assert no_write_response.json()["report_path"] is None
 
 
 def test_wiki_lint_accepts_valid_page_and_verify_claim_needs_high_confidence(tmp_path, monkeypatch):

@@ -98,12 +98,12 @@ def _page_key(path: Path, frontmatter: dict[str, Any] | None) -> str:
     return path.stem
 
 
-def lint_wiki(page_id: str | None = None) -> dict[str, Any]:
+def lint_wiki(page_id: str | None = None, write_report: bool | None = None) -> dict[str, Any]:
     root = _brain_root()
     wiki_dir = root / "wiki"
     rules = load_rules()
-    report_dir = root / "lint" / "reports"
-    report_dir.mkdir(parents=True, exist_ok=True)
+    should_write_report = settings.write_lint_report if write_report is None else write_report
+    report_dir = root / ".hermes-runtime" / "lint-reports"
     pages = sorted(wiki_dir.rglob("*.md")) if wiki_dir.exists() else []
     parsed: dict[Path, tuple[dict[str, Any] | None, str, str | None]] = {}
     targets_by_key: dict[str, Path] = {}
@@ -166,6 +166,12 @@ def lint_wiki(page_id: str | None = None) -> dict[str, Any]:
         "summary": {"files_checked": len(pages), "errors": sum(i.severity == "error" for i in issues), "warnings": sum(i.severity == "warning" for i in issues)},
         "issues": [i.as_dict() for i in issues],
     }
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    (report_dir / f"wiki-lint-{stamp}.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if should_write_report:
+        report_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        report_path = report_dir / f"wiki-lint-{stamp}.json"
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        report["report_path"] = report_path.relative_to(root).as_posix()
+    else:
+        report["report_path"] = None
     return report

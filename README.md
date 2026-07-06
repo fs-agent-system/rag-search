@@ -48,7 +48,7 @@ Validate local configuration:
 docker compose config
 python - <<'PY'
 import yaml
-for path in ['config/role-policy.yml', 'config/source-policy.yml', 'config/glossary.vi-en.yml', 'config/chunking-policy.yml']:
+for path in ['config/shared/role-policy.yml', 'config/legacy-rag/source-policy.yml', 'config/shared/glossary.vi-en.yml', 'config/legacy-rag/chunking-policy.yml']:
     with open(path, encoding='utf-8') as fh:
         yaml.safe_load(fh)
     print(path, 'ok')

@@ -182,8 +182,22 @@ def _load_source_policy(job: dict[str, Any]) -> SourcePolicy:
     return SourcePolicy.from_file(policy_path, role_path)
 
 
+_CONFIG_GROUP_BY_NAME = {
+    "role-policy.yml": "shared",
+    "source-policy.yml": "legacy-rag",
+}
+
+
 def _repo_config(name: str) -> str:
-    return str(Path(__file__).resolve().parents[3] / "config" / name)
+    group = _CONFIG_GROUP_BY_NAME.get(name)
+    candidates = []
+    if group:
+        candidates.extend([Path("/config") / group / name, Path(__file__).resolve().parents[3] / "config" / group / name])
+    candidates.extend([Path("/config") / name, Path(__file__).resolve().parents[3] / "config" / name])
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return str(candidates[0])
 
 
 def _ensure_collection(client: QdrantClient) -> None:

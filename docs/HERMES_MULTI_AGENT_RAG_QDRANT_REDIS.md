@@ -1329,9 +1329,9 @@ services:
       REDIS_URL: "redis://redis:6379/0"
       QDRANT_COLLECTION: "hermes_rag_chunks"
       WORKSPACE_ROOT: "/workspace"
-      ROLE_POLICY_PATH: "/config/role-policy.yml"
-      SOURCE_POLICY_PATH: "/config/source-policy.yml"
-      GLOSSARY_PATH: "/config/glossary.vi-en.yml"
+      ROLE_POLICY_PATH: "/config/shared/role-policy.yml"
+      SOURCE_POLICY_PATH: "/config/legacy-rag/source-policy.yml"
+      GLOSSARY_PATH: "/config/shared/glossary.vi-en.yml"
       RAG_API_KEY: "change-me"
     volumes:
       - ./workspace:/workspace:ro
@@ -1352,9 +1352,9 @@ services:
       REDIS_URL: "redis://redis:6379/0"
       QDRANT_COLLECTION: "hermes_rag_chunks"
       WORKSPACE_ROOT: "/workspace"
-      ROLE_POLICY_PATH: "/config/role-policy.yml"
-      SOURCE_POLICY_PATH: "/config/source-policy.yml"
-      GLOSSARY_PATH: "/config/glossary.vi-en.yml"
+      ROLE_POLICY_PATH: "/config/shared/role-policy.yml"
+      SOURCE_POLICY_PATH: "/config/legacy-rag/source-policy.yml"
+      GLOSSARY_PATH: "/config/shared/glossary.vi-en.yml"
     volumes:
       - ./workspace:/workspace:ro
       - ./config:/config:ro
@@ -1383,9 +1383,9 @@ QDRANT_COLLECTION=hermes_rag_chunks
 REDIS_URL=redis://redis:6379/0
 
 WORKSPACE_ROOT=/workspace
-ROLE_POLICY_PATH=/config/role-policy.yml
-SOURCE_POLICY_PATH=/config/source-policy.yml
-GLOSSARY_PATH=/config/glossary.vi-en.yml
+ROLE_POLICY_PATH=/config/shared/role-policy.yml
+SOURCE_POLICY_PATH=/config/legacy-rag/source-policy.yml
+GLOSSARY_PATH=/config/shared/glossary.vi-en.yml
 
 TRANSLATION_PROVIDER=llm
 TRANSLATION_MODEL=default
@@ -1410,9 +1410,9 @@ Deliverables:
 [ ] Create repository structure
 [ ] Add docker-compose.yml
 [ ] Add .env.example
-[ ] Add config/role-policy.yml
-[ ] Add config/source-policy.yml
-[ ] Add config/glossary.vi-en.yml
+[ ] Add config/shared/role-policy.yml
+[ ] Add config/legacy-rag/source-policy.yml
+[ ] Add config/shared/glossary.vi-en.yml
 [ ] Add docs/ARCHITECTURE.md
 [ ] Add docs/API.md
 ```
@@ -1724,7 +1724,7 @@ Rules:
 
 ## 23. Agent behavior guideline
 
-Hermes role prompts/profiles are maintained in `config/agent-profiles.yml`. Each role must use only role-scoped RAG context that is permitted by `config/role-policy.yml`; role prompts must not instruct an agent to read context outside its allowed source types, path prefixes, or security levels.
+Hermes role prompts/profiles are maintained in `config/shared/agent-profiles.yml`. Each role must use only role-scoped RAG context that is permitted by `config/shared/role-policy.yml`; role prompts must not instruct an agent to read context outside its allowed source types, path prefixes, or security levels.
 
 ### 23.1 Common RAG-first rules
 

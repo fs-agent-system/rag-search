@@ -9,8 +9,8 @@ from rag_worker.source_policy import SourcePolicy
 
 
 ROOT = Path(__file__).resolve().parents[3]
-POLICY = ROOT / "config" / "source-policy.yml"
-ROLE_POLICY = ROOT / "config" / "role-policy.yml"
+POLICY = ROOT / "config" / "legacy-rag" / "source-policy.yml"
+ROLE_POLICY = ROOT / "config" / "shared" / "role-policy.yml"
 
 
 def load_policy() -> SourcePolicy:

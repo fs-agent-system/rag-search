@@ -122,9 +122,31 @@ def test_sources_ingest_appends_raw_jsonl(tmp_path, monkeypatch):
 
     assert first.status_code == 200
     assert second.status_code == 200
+    first_body = first.json()
+    assert first_body["created_pages"] == []
+    assert first_body["updated_pages"] == []
+    assert "pending patch proposal" in first_body["lint_warnings"][0]
     raw_file = brain / "raw" / "ingested" / "raw-docs-hermes-rag-plan-md.jsonl"
     assert raw_file.exists()
     assert len(raw_file.read_text(encoding="utf-8").splitlines()) == 2
+    assert len(list((brain / "proposals").glob("*.json"))) == 2
+
+
+def test_sources_ingest_append_only_registers_raw_without_compile_proposal(tmp_path, monkeypatch):
+    brain = tmp_path / "hermes-brain"
+    monkeypatch.setattr(settings, "hermes_brain_path", brain)
+    client = TestClient(create_app())
+    payload = {"source_path": "raw/docs/notes.md", "source_type": "markdown_doc", "actor_role": "project-coordinator", "compile_mode": "append_only", "content": "safe source"}
+
+    response = client.post("/sources/ingest", headers=ADMIN_HEADERS, json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["created_pages"] == []
+    assert body["updated_pages"] == []
+    assert body["lint_warnings"] == ["compile skipped; raw source registered only"]
+    assert (brain / "raw" / "ingested" / "raw-docs-notes-md.jsonl").exists()
+    assert not (brain / "proposals").exists()
 
 
 def test_propose_patch_creates_pending_proposal_not_page_rewrite(tmp_path, monkeypatch):

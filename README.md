@@ -13,7 +13,12 @@ cp .env.example .env
 # Edit .env before exposing staging.
 ```
 
-Start Hermes Brain:
+Path configuration depends on how you start the API:
+
+- **Docker Compose:** keep `HERMES_BRAIN_PATH=/workspace/hermes-brain`. The Compose service mounts `./hermes-brain` to that container path.
+- **Local host run from the repository root:** set `HERMES_BRAIN_PATH=/workspace/rag-search/hermes-brain`, or omit `HERMES_BRAIN_PATH` so `apps/hermes-brain-api/hermes_brain_api/config.py` defaults to the repo-local `hermes-brain/` directory.
+
+Start Hermes Brain with Docker Compose:
 
 ```bash
 docker compose --profile hermes-brain-primary up --build hermes-brain-api postgres
@@ -24,6 +29,17 @@ Services:
 - Hermes Brain API: <http://localhost:9715>
 - PostgreSQL metadata/audit database: `localhost:5432`
 - Markdown wiki source of truth: [`hermes-brain/`](hermes-brain/)
+
+After the API starts, validate it with the public health endpoint and an authenticated wiki search:
+
+```bash
+curl -s "${HERMES_BRAIN_API_URL:-http://localhost:9715}/health"
+
+curl -s -X POST "${HERMES_BRAIN_API_URL:-http://localhost:9715}/wiki/search" \
+  -H "Authorization: Bearer ${HERMES_BRAIN_API_KEY:-change-me}" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"Hermes Brain","max_pages":5}'
+```
 
 ## Documentation entrypoints
 

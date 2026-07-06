@@ -6,7 +6,7 @@ ROLE=${ROLE:-technical-lead}
 PROJECT=${PROJECT:-hermes-agent-workflow}
 MAX_PAGES=${MAX_PAGES:-5}
 VERIFY=${VERIFY:-false}
-API_URL=${HERMES_BRAIN_API_URL:-${RAG_API_URL:-http://localhost:9715}}
+API_URL=${HERMES_BRAIN_API_URL:-http://localhost:9715}
 
 payload=$(python3 - "$QUERY" "$ROLE" "$PROJECT" "$MAX_PAGES" "$VERIFY" <<'PY'
 import json, sys

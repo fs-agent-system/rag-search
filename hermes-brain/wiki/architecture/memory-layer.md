@@ -23,7 +23,7 @@ last_verified: 2026-07-05
 
 ## Context
 
-Hermes Brain stores durable operational knowledge as compiled Markdown wiki pages with schema-checked YAML frontmatter. These pages are the primary memory surface for agents. Raw documents, Qdrant/vector indexes, Redis runtime state, and PostgreSQL metadata support recall, verification, and audit, but they do not replace the compiled wiki as the source of truth.
+Hermes Brain stores durable operational knowledge as compiled Markdown wiki pages with schema-checked YAML frontmatter. These pages are the primary memory surface for agents. Raw documents and PostgreSQL metadata support recall, verification, and audit, but they do not replace the compiled wiki as the source of truth.
 
 ## Components
 

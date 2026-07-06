@@ -1,11 +1,9 @@
 # Hermes Brain Metadata Schema
 
-## Current long-term RAG / memory stores
+## Current long-term memory stores
 
-The existing RAG stack stores long-term retrieval content outside PostgreSQL:
+Hermes Brain stores long-term retrieval content outside PostgreSQL:
 
-- **Qdrant** keeps vectorized indexed chunks / page summaries for retrieval.
-- **Redis** is runtime state only: queues, locks, caches, and recent context.
 - **`hermes-brain/` Markdown repository** is the durable source of truth for compiled wiki knowledge.
 - **Raw ingest JSONL files** under `hermes-brain/raw/ingested/` are retained for source verification.
 - **Patch proposal JSON files** under `hermes-brain/proposals/` are an MVP fallback when PostgreSQL is not configured.

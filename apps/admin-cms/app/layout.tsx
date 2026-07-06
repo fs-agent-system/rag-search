@@ -12,14 +12,6 @@ const mainNav = [
   ["Audit/Metadata", "/audit-metadata"]
 ];
 
-const legacyNav = [
-  ["Dashboard", "/dashboard"],
-  ["Index Jobs", "/index-jobs"],
-  ["Search Inspector", "/search-inspector"],
-  ["Logs", "/logs"],
-  ["Integrations", "/integrations"],
-  ["Settings", "/settings"]
-];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const authed = isAuthenticated();
@@ -32,8 +24,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <h1>Hermes Brain CMS</h1>
               <p className="nav-group">Wiki-first</p>
               {mainNav.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
-              <p className="nav-group">Legacy RAG</p>
-              {legacyNav.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
+              <p className="nav-group">Operations</p>
+              <Link href="/settings">Settings</Link>
               <form action="/api/auth/logout" method="post"><button>Logout</button></form>
             </aside>
             <main>{children}</main>

@@ -40,9 +40,6 @@ def test_common_guidelines_require_wiki_first_citations_and_secret_safety():
     assert "wiki_search" in guidelines
     assert "wiki_context_pack" in guidelines
     assert "compiled wiki context" in guidelines
-    assert "Qdrant/vector results as secondary only" in guidelines
-    assert profiles["deprecated_tool_aliases"]["project_rag_search"] == "wiki_search"
-    assert profiles["deprecated_tool_aliases"]["project_rag_context_pack"] == "wiki_context_pack"
     assert "cite source file paths" in guidelines
     assert "missing" in guidelines
     assert "secrets" in guidelines

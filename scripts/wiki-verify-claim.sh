@@ -3,7 +3,7 @@ set -euo pipefail
 
 CLAIM=${1:-"Hermes Brain treats Markdown wiki pages as the source of truth."}
 MAX_PAGES=${MAX_PAGES:-5}
-API_URL=${HERMES_BRAIN_API_URL:-${RAG_API_URL:-http://localhost:9715}}
+API_URL=${HERMES_BRAIN_API_URL:-http://localhost:9715}
 
 payload=$(python3 - "$CLAIM" "$MAX_PAGES" <<'PY'
 import json, sys

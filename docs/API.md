@@ -279,9 +279,9 @@ Example response:
     "queue_length": 0
   },
   "active_config_paths": {
-    "role_policy": "/config/role-policy.yml",
-    "source_policy": "/config/source-policy.yml",
-    "chunking_policy": "/config/chunking-policy.yml"
+    "role_policy": "/config/shared/role-policy.yml",
+    "source_policy": "/config/legacy-rag/source-policy.yml",
+    "chunking_policy": "/config/legacy-rag/chunking-policy.yml"
   },
   "enabled_features": {
     "translation": true,

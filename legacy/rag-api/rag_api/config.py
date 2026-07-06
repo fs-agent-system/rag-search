@@ -8,11 +8,25 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
+_CONFIG_GROUP_BY_NAME = {
+    "agent-profiles.yml": "shared",
+    "role-policy.yml": "shared",
+    "glossary.vi-en.yml": "shared",
+    "source-policy.yml": "legacy-rag",
+    "chunking-policy.yml": "legacy-rag",
+}
+
+
 def _default_config_path(name: str) -> str:
-    container_path = Path("/config") / name
-    if container_path.exists():
-        return str(container_path)
-    return str(_REPO_ROOT / "config" / name)
+    group = _CONFIG_GROUP_BY_NAME.get(name)
+    candidates = []
+    if group:
+        candidates.extend([Path("/config") / group / name, _REPO_ROOT / "config" / group / name])
+    candidates.extend([Path("/config") / name, _REPO_ROOT / "config" / name])
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return str(candidates[0])
 
 
 class Settings(BaseSettings):

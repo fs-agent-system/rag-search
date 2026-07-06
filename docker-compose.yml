@@ -50,7 +50,8 @@ services:
     ports:
       - "9716:9715"
     volumes:
-      - ./config:/config:ro
+      - ./config/shared:/config/shared:ro
+      - ./config/legacy-rag:/config/legacy-rag:ro
       - ./:/workspace:ro
     depends_on:
       qdrant:
@@ -90,7 +91,8 @@ services:
     profiles: ["legacy-rag-compat"]
     env_file: .env
     volumes:
-      - ./config:/config:ro
+      - ./config/shared:/config/shared:ro
+      - ./config/legacy-rag:/config/legacy-rag:ro
       - ./:/workspace:ro
     depends_on:
       qdrant:

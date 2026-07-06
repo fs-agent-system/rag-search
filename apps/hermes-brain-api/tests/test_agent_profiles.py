@@ -8,8 +8,8 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[3]
-AGENT_PROFILES = ROOT / "config" / "agent-profiles.yml"
-ROLE_POLICY = ROOT / "config" / "role-policy.yml"
+AGENT_PROFILES = ROOT / "config" / "shared" / "agent-profiles.yml"
+ROLE_POLICY = ROOT / "config" / "shared" / "role-policy.yml"
 
 REQUIRED_ROLES = {
     "technical-lead",

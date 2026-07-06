@@ -53,7 +53,7 @@ export default async function IndexJobs({ searchParams }: { searchParams: Search
           <label>Project ID<input name="project_id" required /></label>
           <label>Workspace ID<input name="workspace_id" required /></label>
           <label>Workspace path<input name="workspace_path" defaultValue="/workspace" /></label>
-          <label>Source policy path<input name="source_policy_path" defaultValue="/config/source-policy.yml" /></label>
+          <label>Source policy path<input name="source_policy_path" defaultValue="/config/legacy-rag/source-policy.yml" /></label>
           <label>Mode<select name="mode" defaultValue="force_workspace"><option value="incremental">incremental</option><option value="force_project">force_project</option><option value="force_workspace">force_workspace</option><option value="path_subset">path_subset</option><option value="recreate_collection">recreate_collection</option></select></label>
           <label>Path prefixes (comma-separated)<input name="path_prefixes" placeholder="docs/,legacy/rag-api/" /></label>
           <button>Start admin index job</button>

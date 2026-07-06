@@ -7,7 +7,7 @@ from .config import settings
 from .metadata_store import init_schema, record_verification
 from .schemas import *
 from .wiki_lint import lint_wiki
-from .wiki_store import append_raw_source, create_patch_proposal, get_page, list_compiled_pages, score_pages, summarize, sync_page_metadata
+from .wiki_store import compile_raw_source, create_patch_proposal, get_page, list_compiled_pages, save_raw_source, score_pages, summarize, sync_page_metadata
 
 
 def _sync_metadata_on_startup() -> None:
@@ -56,13 +56,28 @@ def create_app() -> FastAPI:
         proposal_id = create_patch_proposal(request.page_id, request.actor_role, request.reason, request.patch)
         return ProposePatchResponse(proposal_id=proposal_id, page_id=request.page_id)
 
-    @app.post("/sources/ingest", response_model=SourcesIngestResponse, dependencies=[Depends(require_admin_auth)])
+    @app.post(
+        "/sources/ingest",
+        response_model=SourcesIngestResponse,
+        dependencies=[Depends(require_admin_auth)],
+        description=(
+            "Register a raw source and run the MVP compile service. "
+            "Compile modes that request wiki updates create pending patch proposals instead of overwriting wiki pages; "
+            "raw-only modes only register the raw source."
+        ),
+    )
     def sources_ingest(request: SourcesIngestRequest) -> SourcesIngestResponse:
         try:
-            source_id = append_raw_source(request.source_path, request.source_type, request.actor_role, request.compile_mode, request.content)
+            raw_record = save_raw_source(request.source_path, request.source_type, request.actor_role, request.compile_mode, request.content)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return SourcesIngestResponse(source_id=source_id)
+        compile_result = compile_raw_source(raw_record)
+        return SourcesIngestResponse(
+            source_id=raw_record.source_id,
+            created_pages=compile_result.created_pages,
+            updated_pages=compile_result.updated_pages,
+            lint_warnings=compile_result.lint_warnings,
+        )
 
     @app.post("/wiki/lint", response_model=LintResponse, dependencies=[Depends(require_admin_auth)])
     def wiki_lint(request: LintRequest) -> LintResponse:

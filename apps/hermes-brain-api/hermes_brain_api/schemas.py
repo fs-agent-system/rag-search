@@ -62,16 +62,16 @@ class SourcesIngestRequest(BaseModel):
     source_path: str = Field(min_length=1)
     source_type: str = Field(min_length=1)
     actor_role: str = Field(min_length=1)
-    compile_mode: str = "update_related_pages"
+    compile_mode: str = Field(default="update_related_pages", description="MVP compile mode. Update modes create patch proposals; append_only/raw_only/none register only the raw source.")
     content: str | None = None
 
 
 class SourcesIngestResponse(BaseModel):
     source_id: str
     status: Literal["ingested"] = "ingested"
-    created_pages: list[str] = Field(default_factory=list)
-    updated_pages: list[str] = Field(default_factory=list)
-    lint_warnings: list[str] = Field(default_factory=list)
+    created_pages: list[str] = Field(default_factory=list, description="Wiki pages actually created by compile; empty when only a patch proposal is created.")
+    updated_pages: list[str] = Field(default_factory=list, description="Wiki pages actually updated by compile; empty when only a patch proposal is created.")
+    lint_warnings: list[str] = Field(default_factory=list, description="Compile or lint warnings, including MVP raw-only or patch-proposal notices.")
 
 
 class LintRequest(BaseModel):

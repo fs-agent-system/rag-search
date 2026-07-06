@@ -76,6 +76,7 @@ class SourcesIngestResponse(BaseModel):
 
 class LintRequest(BaseModel):
     page_id: str | None = None
+    write_report: bool | None = Field(default=None, description="Write a JSON lint report to the configured runtime reports directory. Defaults to HERMES_BRAIN_WRITE_LINT_REPORT.")
 
 
 class LintIssue(BaseModel):

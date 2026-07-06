@@ -127,12 +127,11 @@ def create_app() -> FastAPI:
 
     @app.post("/wiki/lint", response_model=LintResponse, dependencies=[Depends(require_admin_auth)])
     def wiki_lint(request: LintRequest) -> LintResponse:
-        report = lint_wiki(request.page_id)
+        report = lint_wiki(request.page_id, request.write_report)
         warnings = []
         if request.page_id and report["summary"]["files_checked"] == 0:
             warnings.append(f"page not found: {request.page_id}")
-        report_path = sorted((settings.hermes_brain_path / "lint" / "reports").glob("wiki-lint-*.json"))[-1]
-        return LintResponse(status=report["status"], summary=report["summary"], issues=report["issues"], report_path=report_path.relative_to(settings.hermes_brain_path).as_posix(), warnings=warnings)
+        return LintResponse(status=report["status"], summary=report["summary"], issues=report["issues"], report_path=report.get("report_path"), warnings=warnings)
 
     @app.post("/wiki/verify-claim", response_model=VerifyClaimResponse, dependencies=[Depends(require_api_key)])
     def verify_claim(request: VerifyClaimRequest) -> VerifyClaimResponse:

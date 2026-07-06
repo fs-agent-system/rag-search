@@ -26,7 +26,8 @@ x-admin-token: <HERMES_BRAIN_ADMIN_TOKEN>
 | `HERMES_BRAIN_ENV` | Runtime environment: `development`, `staging`, or `production`. Placeholder secrets are allowed only in `development`. |
 | `HERMES_BRAIN_API_KEY` | Bearer token for protected Hermes Brain API endpoints. |
 | `HERMES_BRAIN_ADMIN_TOKEN` | Admin token for write/maintenance endpoints. Use a separately generated secret from `HERMES_BRAIN_API_KEY`. |
-| `HERMES_BRAIN_PATH` | Filesystem root containing Markdown wiki, sources, patch proposals, and lint reports. |
+| `HERMES_BRAIN_PATH` | Filesystem root containing Markdown wiki, sources, patch proposals, and runtime output. |
+| `HERMES_BRAIN_WRITE_LINT_REPORT` | Optional default for `/wiki/lint` report file writes (`true` by default). When enabled, reports are written under `.hermes-runtime/lint-reports/`. |
 | `DATABASE_URL` | Optional PostgreSQL connection string for page metadata and verification records. |
 
 For staging and production, generate unique values before startup:
@@ -141,11 +142,17 @@ curl -s -X POST "${HERMES_BRAIN_API_URL:-http://localhost:9715}/wiki/lint" \
   -H "x-admin-token: $HERMES_BRAIN_ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "page_id": "architecture/memory-layer"
+    "page_id": "architecture/memory-layer",
+    "write_report": false
   }'
 ```
 
-To lint all pages, send `{}`.
+Request fields:
+
+- `page_id` (optional): lint only the page whose stem, relative wiki path, or frontmatter id matches this value.
+- `write_report` (optional): when `false`, return the lint report in the API response without writing a JSON report file. When omitted, the API uses `HERMES_BRAIN_WRITE_LINT_REPORT`, which defaults to `true`.
+
+When report writing is enabled, the API stores JSON reports under `.hermes-runtime/lint-reports/` relative to `HERMES_BRAIN_PATH` and returns that relative path as `report_path`. To lint all pages, send `{}`.
 
 ### POST /wiki/verify-claim
 
@@ -203,7 +210,7 @@ Hermes Brain users can call helper scripts under `scripts/`:
 - `scripts/wiki-recall.sh` -> `POST /wiki/recall`
 - `scripts/wiki-search.sh` -> `POST /wiki/search`
 - `scripts/wiki-ingest-source.sh` -> `POST /sources/ingest`
-- `scripts/wiki-lint.sh` -> `POST /wiki/lint`
+- `scripts/wiki-lint.sh [PAGE_ID] [--no-write-report|--write-report]` -> `POST /wiki/lint`
 - `scripts/wiki-verify-claim.sh` -> `POST /wiki/verify-claim`
 
-Set `HERMES_BRAIN_API_URL` to point them at a non-local Hermes Brain API.
+Set `HERMES_BRAIN_API_URL` to point them at a non-local Hermes Brain API. For linting, pass `--no-write-report` to return the report without persisting it, or set `HERMES_BRAIN_WRITE_LINT_REPORT=false` before running `scripts/wiki-lint.sh`.

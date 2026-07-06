@@ -10,8 +10,11 @@ Create a runtime environment file from the documented template before starting c
 
 ```bash
 cp .env.example .env
-# Edit .env before exposing staging.
+# Edit .env before exposing staging or production.
+python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
+
+Set `HERMES_BRAIN_ENV=development` for local-only runs. For `staging` or `production`, replace `HERMES_BRAIN_API_KEY=change-me` and `HERMES_BRAIN_ADMIN_TOKEN=change-me-admin` with separately generated secret values; startup fails if either placeholder remains outside development. Run the `python -c "import secrets; print(secrets.token_urlsafe(32))"` command twice and use a different output for each secret.
 
 Path configuration depends on how you start the API:
 

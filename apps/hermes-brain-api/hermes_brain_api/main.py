@@ -19,6 +19,7 @@ def _sync_metadata_on_startup() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.validate_runtime_secrets()
     _sync_metadata_on_startup()
     yield
 

@@ -16,11 +16,36 @@ for module_name in list(sys.modules):
 
 from fastapi.testclient import TestClient
 
-from hermes_brain_api.config import settings
+from hermes_brain_api.config import Settings, settings
 from hermes_brain_api.main import create_app
 
 API_HEADERS = {"authorization": "Bearer change-me"}
 ADMIN_HEADERS = {**API_HEADERS, "x-admin-token": "change-me-admin"}
+
+
+def test_non_development_rejects_placeholder_runtime_secrets():
+    config = Settings(
+        HERMES_BRAIN_ENV="production",
+        HERMES_BRAIN_API_KEY="change-me",
+        HERMES_BRAIN_ADMIN_TOKEN="change-me-admin",
+    )
+
+    with pytest.raises(RuntimeError, match="replace placeholder secret value") as exc_info:
+        config.validate_runtime_secrets()
+
+    message = str(exc_info.value)
+    assert "HERMES_BRAIN_API_KEY" in message
+    assert "HERMES_BRAIN_ADMIN_TOKEN" in message
+
+
+def test_development_allows_placeholder_runtime_secrets():
+    config = Settings(
+        HERMES_BRAIN_ENV="development",
+        HERMES_BRAIN_API_KEY="change-me",
+        HERMES_BRAIN_ADMIN_TOKEN="change-me-admin",
+    )
+
+    config.validate_runtime_secrets()
 
 
 def test_health_reports_hermes_brain_api():

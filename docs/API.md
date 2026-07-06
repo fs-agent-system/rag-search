@@ -23,10 +23,20 @@ x-admin-token: <HERMES_BRAIN_ADMIN_TOKEN>
 | Variable | Purpose |
 | --- | --- |
 | `HERMES_BRAIN_API_URL` | Base URL used by MCP bridge, helper scripts, and Admin CMS when calling Hermes Brain API. |
+| `HERMES_BRAIN_ENV` | Runtime environment: `development`, `staging`, or `production`. Placeholder secrets are allowed only in `development`. |
 | `HERMES_BRAIN_API_KEY` | Bearer token for protected Hermes Brain API endpoints. |
-| `HERMES_BRAIN_ADMIN_TOKEN` | Admin token for write/maintenance endpoints. |
+| `HERMES_BRAIN_ADMIN_TOKEN` | Admin token for write/maintenance endpoints. Use a separately generated secret from `HERMES_BRAIN_API_KEY`. |
 | `HERMES_BRAIN_PATH` | Filesystem root containing Markdown wiki, sources, patch proposals, and lint reports. |
 | `DATABASE_URL` | Optional PostgreSQL connection string for page metadata and verification records. |
+
+For staging and production, generate unique values before startup:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"  # HERMES_BRAIN_API_KEY
+python -c "import secrets; print(secrets.token_urlsafe(32))"  # HERMES_BRAIN_ADMIN_TOKEN
+```
+
+If `HERMES_BRAIN_ENV` is `staging` or `production`, the API refuses to start while `HERMES_BRAIN_API_KEY=change-me` or `HERMES_BRAIN_ADMIN_TOKEN=change-me-admin`.
 
 ### GET /health
 

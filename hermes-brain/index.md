@@ -5,6 +5,10 @@
 - [[architecture/memory-layer]]
 - [[decisions/ADR-0001-agentic-wiki-memory-layer]]
 
+## Modules
+- [[modules/hermes-brain-api]]
+- [[modules/wiki-mcp-bridge]]
+
 ## Roles
 - [[roles/project-coordinator]]
 - [[roles/technical-lead]]

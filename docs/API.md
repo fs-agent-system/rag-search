@@ -149,7 +149,7 @@ To lint all pages, send `{}`.
 
 ### POST /wiki/verify-claim
 
-Checks a claim against compiled wiki evidence.
+Checks a claim against compiled wiki evidence. In the current MVP, verification is a compiled-wiki fallback only: it does not fetch raw sources, run vector retrieval, or contact external fact-checking systems. A claim is returned as `supported` only when the top compiled page is high confidence and includes an exact or strong evidence excerpt match for the claim. If the compiled wiki has a page but the evidence is weak, indirect, stale-looking, or lower confidence, the endpoint returns `needs_review` so a human or stronger verification pipeline can inspect raw sources. When metadata storage is enabled, verification records include the compiled wiki page path (or source reference when available) plus a hash of the matched excerpt rather than storing the full excerpt.
 
 ```bash
 curl -s -X POST "${HERMES_BRAIN_API_URL:-http://localhost:9715}/wiki/verify-claim" \

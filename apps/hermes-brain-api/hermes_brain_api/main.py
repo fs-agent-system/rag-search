@@ -1,13 +1,59 @@
 from contextlib import asynccontextmanager
+import re
+import unicodedata
 
 from fastapi import Depends, FastAPI, HTTPException
 
 from .auth import require_admin_auth, require_api_key
 from .config import settings
-from .metadata_store import init_schema, record_verification
+from .metadata_store import hash_text, init_schema, record_verification
 from .schemas import *
 from .wiki_lint import lint_wiki
 from .wiki_store import compile_raw_source, create_patch_proposal, get_page, list_compiled_pages, save_raw_source, score_pages, summarize, sync_page_metadata
+
+
+def _normalize_verification_text(value: str | None) -> str:
+    if not value:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", value.lower())
+    without_marks = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9_-]+", " ", without_marks).strip()
+
+
+def _verification_tokens(value: str | None) -> set[str]:
+    return {token for token in re.findall(r"[a-z0-9_-]+", _normalize_verification_text(value)) if len(token) > 1}
+
+
+def _best_evidence_excerpt(claim: str, page: WikiPage) -> tuple[str | None, float, bool]:
+    claim_phrase = _normalize_verification_text(claim)
+    claim_tokens = _verification_tokens(claim)
+    candidates = [page.title, page.summary, *[line.strip() for line in page.body.splitlines() if line.strip()]]
+    best_excerpt: str | None = None
+    best_score = 0.0
+    exact_match = False
+    for candidate in candidates:
+        normalized_candidate = _normalize_verification_text(candidate)
+        if not normalized_candidate:
+            continue
+        candidate_tokens = _verification_tokens(candidate)
+        token_score = len(claim_tokens & candidate_tokens) / len(claim_tokens) if claim_tokens else 0.0
+        phrase_match = bool(claim_phrase and claim_phrase in normalized_candidate)
+        score = 1.0 if phrase_match else token_score
+        if score > best_score:
+            best_excerpt = candidate[:500]
+            best_score = score
+            exact_match = phrase_match
+    return best_excerpt, best_score, exact_match
+
+
+def _source_ref_from_frontmatter(page: WikiPage) -> str | None:
+    source_ref = page.frontmatter.get("source_ref") or page.frontmatter.get("source")
+    if source_ref:
+        return str(source_ref)
+    refs = page.frontmatter.get("source_refs")
+    if isinstance(refs, str) and refs and refs != "[]":
+        return refs
+    return None
 
 
 def _sync_metadata_on_startup() -> None:
@@ -91,11 +137,35 @@ def create_app() -> FastAPI:
     @app.post("/wiki/verify-claim", response_model=VerifyClaimResponse, dependencies=[Depends(require_api_key)])
     def verify_claim(request: VerifyClaimRequest) -> VerifyClaimResponse:
         pages = score_pages(request.claim, request.max_pages)
-        verdict = "supported" if pages and pages[0].confidence == "high" else ("needs_review" if pages else "insufficient_evidence")
-        record_verification("system", request.claim, verdict, pages[0].confidence if pages else "unknown", pages[0].page_id if pages else None)
+        top_page = pages[0] if pages else None
+        evidence_excerpt, evidence_score, exact_match = _best_evidence_excerpt(request.claim, top_page) if top_page else (None, 0.0, False)
+        strong_match = evidence_score >= 0.65
+
+        if not top_page:
+            verdict = "insufficient_evidence"
+        elif top_page.confidence == "high" and evidence_excerpt and (exact_match or strong_match):
+            verdict = "supported"
+        else:
+            verdict = "needs_review"
+
+        evidence_path = None
+        evidence_hash = hash_text(evidence_excerpt) if evidence_excerpt else None
+        if top_page:
+            evidence_path = _source_ref_from_frontmatter(top_page) or top_page.path
+        record_verification(
+            "system",
+            request.claim,
+            verdict,
+            top_page.confidence if top_page else "unknown",
+            top_page.page_id if top_page else None,
+            evidence_path=evidence_path,
+            evidence_hash=evidence_hash,
+        )
         warnings = ["compiled wiki evidence checked before verification fallback"]
-        if pages and pages[0].confidence != "high":
+        if top_page and top_page.confidence != "high":
             warnings.append("top compiled wiki evidence is not high confidence")
+        if top_page and not (exact_match or strong_match):
+            warnings.append("compiled wiki fallback found no exact or strong evidence match; returning needs_review")
         return VerifyClaimResponse(verdict=verdict, pages=[summarize(page) for page in pages], warnings=warnings)
 
     return app
